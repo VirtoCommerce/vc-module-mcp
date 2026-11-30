@@ -1,0 +1,14 @@
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace VirtoCommerce.MCP.Core.Services;
+
+// The result of an MCP job. The IJobExecutionContext that the handler of a tool's job gets also implements this
+// interface, so the handler can record what the job did, such as its counts and every item it refused, and
+// get_job_status returns it. A handler casts its context: if (context is IMcpJobResultContext results) ...
+public interface IMcpJobResultContext
+{
+    // Replaces the job's result with the object, serialized as tool answers are; null removes it. It is saved with the
+    // job's next progress and when the job ends, also when the job fails or is canceled, so a partial result is kept.
+    Task SetResultAsync(object result, CancellationToken cancellationToken = default);
+}

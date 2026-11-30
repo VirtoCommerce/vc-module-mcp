@@ -48,6 +48,8 @@ public class McpJobEntity : AuditableEntity, IDataEntity<McpJobEntity, McpJob>
 
     public string Preview { get; set; }
 
+    public string Result { get; set; }
+
     public DateTime? StartedDate { get; set; }
 
     public DateTime? FinishedDate { get; set; }
@@ -75,6 +77,7 @@ public class McpJobEntity : AuditableEntity, IDataEntity<McpJobEntity, McpJob>
         model.TotalCount = TotalCount;
         model.Message = Message;
         model.Preview = Preview;
+        model.Result = Result;
         model.StartedDate = StartedDate;
         model.FinishedDate = FinishedDate;
 
@@ -106,6 +109,7 @@ public class McpJobEntity : AuditableEntity, IDataEntity<McpJobEntity, McpJob>
         TotalCount = model.TotalCount;
         Message = model.Message;
         Preview = model.Preview;
+        Result = model.Result;
         StartedDate = model.StartedDate;
         FinishedDate = model.FinishedDate;
 
@@ -122,6 +126,7 @@ public class McpJobEntity : AuditableEntity, IDataEntity<McpJobEntity, McpJob>
         target.ProcessedCount = ProcessedCount;
         target.TotalCount = TotalCount;
         target.Message = Message;
+        target.Result = Result;
         target.StartedDate = StartedDate;
         target.FinishedDate = FinishedDate;
     }

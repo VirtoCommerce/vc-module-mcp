@@ -68,6 +68,25 @@ public class McpJobServiceTests : McpTestsBase
         _eventPublisher.Verify(x => x.Publish(It.IsAny<McpJobChangedEvent>(), default), Times.Never);
     }
 
+    // A job is saved again with its progress and its end: the result its handler set goes with it.
+    [Fact]
+    public async Task SaveChangesAsync_Should_SaveTheResult_Of_AJobSavedAgain()
+    {
+        // Arrange
+        await SeedAsync(Job(McpJobStatus.Running));
+        var job = await _service.GetByIdAsync(JobId);
+        job.Status = McpJobStatus.Succeeded;
+        job.Result = "{\"created\":2,\"refused\":[{\"row\":3,\"reason\":\"No such category.\"}]}";
+
+        // Act
+        await _service.SaveChangesAsync([job]);
+
+        // Assert
+        var saved = CreateDbContext().Set<McpJobEntity>().Single(x => x.Id == JobId);
+        Assert.Equal(job.Result, saved.Result);
+        Assert.Equal(job.Result, saved.ToModel(new McpJob()).Result);
+    }
+
     private static bool IsStatusChange(GenericChangedEntryEvent<McpJob> e, string oldStatus, string newStatus)
     {
         var entry = e.ChangedEntries.Single();

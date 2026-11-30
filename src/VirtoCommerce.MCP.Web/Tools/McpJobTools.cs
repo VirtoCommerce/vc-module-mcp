@@ -32,7 +32,8 @@ public class McpJobTools(
 {
     [McpServerTool(Name = ModuleConstants.ToolNames.GetJobStatus, ReadOnly = true, Destructive = false, Idempotent = true)]
     [Description("Get the status and progress of a background job that a bulk tool started: Queued, Running, Succeeded, Failed or Canceled, " +
-        "how many items are processed, and the last message. Call it again later while the job is Queued or Running.")]
+        "how many items are processed, the last message and, when the job records one, its result, such as every item it refused. " +
+        "Call it again later while the job is Queued or Running.")]
     public async Task<object> GetJobStatus(
         RequestContext<CallToolRequestParams> requestContext,
         [Description("Id of the job, returned by the bulk tool as job_id.")] string job_id)
@@ -55,6 +56,7 @@ public class McpJobTools(
             finished_at = job.FinishedDate,
             pending_change_id = job.PendingChangeId,
             preview = string.IsNullOrEmpty(job.Preview) ? null : JsonNode.Parse(job.Preview),
+            result = string.IsNullOrEmpty(job.Result) ? null : JsonNode.Parse(job.Result),
         };
     }
 

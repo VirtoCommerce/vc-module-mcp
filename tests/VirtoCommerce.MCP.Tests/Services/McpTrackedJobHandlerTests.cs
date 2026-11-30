@@ -22,6 +22,7 @@ public class McpTrackedJobHandlerTests
 {
     private readonly Dictionary<string, McpJob> _jobs = [];
     private readonly List<string> _savedStatuses = [];
+    private readonly List<string> _savedResults = [];
     private readonly Mock<IJobProgress> _progress = new();
     private bool _storedStatusChanged;
 
@@ -151,6 +152,50 @@ public class McpTrackedJobHandlerTests
         Assert.NotNull(_jobs["job-1"].FinishedDate);
     }
 
+    // The handler's result is serialized as tool answers are (snake_case) and saved with the job.
+    [Fact]
+    public async Task Execute_Should_SaveTheResultTheHandlerSets()
+    {
+        // Arrange
+        var handler = CreateHandler();
+
+        // Act
+        await handler.Execute(CreatePayload(new CountPayload { Count = 3, SetResult = true }), CreateContext(), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(McpJobStatus.Succeeded, _jobs["job-1"].Status);
+        Assert.Equal("{\"done_count\":3,\"refused_items\":[2]}", _savedResults.Last());
+    }
+
+    // A job that fails after its handler set a result keeps that result: it says what was done before the failure.
+    [Fact]
+    public async Task Execute_Should_SaveThePartialResult_When_TheJobFails()
+    {
+        // Arrange
+        var handler = CreateHandler();
+
+        // Act
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            handler.Execute(CreatePayload(new CountPayload { Count = 1, SetResult = true, Fail = true }), CreateContext(), TestContext.Current.CancellationToken));
+
+        // Assert
+        Assert.Equal(McpJobStatus.Failed, _jobs["job-1"].Status);
+        Assert.Equal("{\"done_count\":1,\"refused_items\":[2]}", _savedResults.Last());
+    }
+
+    [Fact]
+    public async Task Execute_Should_SaveNoResult_When_TheHandlerSetsNone()
+    {
+        // Arrange
+        var handler = CreateHandler();
+
+        // Act
+        await handler.Execute(CreatePayload(new CountPayload { Count = 1 }), CreateContext(), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Null(_savedResults.Last());
+    }
+
     [Fact]
     public async Task Execute_Should_NotStartAJob_That_WasCanceledInTheQueue()
     {
@@ -209,7 +254,11 @@ public class McpTrackedJobHandlerTests
             .ReturnsAsync((IList<string> ids, string _, bool _) => ids.Where(_jobs.ContainsKey).Select(id => _jobs[id]).ToList());
         jobService
             .Setup(x => x.SaveChangesAsync(It.IsAny<IList<McpJob>>()))
-            .Callback<IList<McpJob>>(jobs => _savedStatuses.AddRange(jobs.Select(x => x.Status)))
+            .Callback<IList<McpJob>>(jobs =>
+            {
+                _savedStatuses.AddRange(jobs.Select(x => x.Status));
+                _savedResults.AddRange(jobs.Select(x => x.Result));
+            })
             .Returns(Task.CompletedTask);
         jobService
             .Setup(x => x.TryChangeStatusAsync(It.IsAny<McpJob>(), It.IsAny<string>()))
@@ -266,6 +315,15 @@ public class McpTrackedJobHandlerTests
         public bool Fail { get; set; }
 
         public bool Cancel { get; set; }
+
+        public bool SetResult { get; set; }
+    }
+
+    public class CountResult
+    {
+        public int DoneCount { get; set; }
+
+        public IList<int> RefusedItems { get; set; }
     }
 
     public class CountingJob : IBackgroundJobHandler<CountPayload>
@@ -277,6 +335,11 @@ public class McpTrackedJobHandlerTests
         public async Task Execute(CountPayload payload, IJobExecutionContext context, CancellationToken cancellationToken = default)
         {
             Executions++;
+
+            if (payload.SetResult && context is IMcpJobResultContext results)
+            {
+                await results.SetResultAsync(new CountResult { DoneCount = payload.Count, RefusedItems = [2] }, cancellationToken);
+            }
 
             if (payload.Fail)
             {

@@ -147,6 +147,9 @@ namespace VirtoCommerce.MCP.Data.SqlServer.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
+                    b.Property<string>("Result")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("ScopeName")
                         .IsRequired()
                         .HasMaxLength(64)

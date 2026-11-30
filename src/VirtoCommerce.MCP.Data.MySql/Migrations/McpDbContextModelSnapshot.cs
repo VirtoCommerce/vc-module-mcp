@@ -147,6 +147,9 @@ namespace VirtoCommerce.MCP.Data.MySql.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("varchar(128)");
 
+                    b.Property<string>("Result")
+                        .HasColumnType("longtext");
+
                     b.Property<string>("ScopeName")
                         .IsRequired()
                         .HasMaxLength(64)

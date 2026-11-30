@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
+using VirtoCommerce.MCP.Core;
 using VirtoCommerce.MCP.Core.Diagnostics;
 using VirtoCommerce.MCP.Core.Models;
 using VirtoCommerce.MCP.Core.Services;
@@ -175,13 +176,14 @@ public class McpTrackedJobHandler(
         return value?.Length > MaxMessageLength ? value[..MaxMessageLength] : value;
     }
 
-    // Passes the progress of the module's handler to the admin UI and records it on the MCP job, at most every few seconds.
+    // Passes the progress of the module's handler to the admin UI and records it on the MCP job, at most every few seconds,
+    // with the result the handler sets.
     private sealed class TrackingContext(
         IJobExecutionContext inner,
         McpJob job,
         IMcpJobService jobService,
         TimeProvider timeProvider)
-        : IJobExecutionContext, IJobProgress
+        : IJobExecutionContext, IJobProgress, IMcpJobResultContext
     {
         private static readonly TimeSpan _saveInterval = TimeSpan.FromSeconds(2);
 
@@ -209,6 +211,14 @@ public class McpTrackedJobHandler(
                 _lastSave = now;
                 await FlushAsync();
             }
+        }
+
+        // Saved with the next progress and when the job ends: the job's final save writes it in every outcome.
+        public Task SetResultAsync(object result, CancellationToken cancellationToken = default)
+        {
+            job.Result = result == null ? null : System.Text.Json.JsonSerializer.Serialize(result, McpSerialization.Options);
+
+            return Task.CompletedTask;
         }
 
         public async Task FlushAsync()

@@ -1390,6 +1390,24 @@ public sealed class McpScopedEndpointTests : IAsyncLifetime
         }
     }
 
+    // The result a job's handler recorded comes back as JSON; a job without one has no result.
+    [Fact]
+    public async Task GetJobStatus_Should_ReturnTheResult_Of_AJobThatRecordedOne()
+    {
+        // Arrange
+        AddJob("job-1", McpScopes.Admin, "user-1");
+        _jobs["job-1"].Result = "{\"created\":2,\"refused\":[{\"row\":3}]}";
+        AddJob("job-2", McpScopes.Admin, "user-1");
+
+        // Act
+        var withResult = await CallAsync(Token(), ToolsCall(ModuleConstants.ToolNames.GetJobStatus, new { job_id = "job-1" }));
+        var withoutResult = await CallAsync(Token(), ToolsCall(ModuleConstants.ToolNames.GetJobStatus, new { job_id = "job-2" }));
+
+        // Assert
+        Assert.Contains("\"result\":{\"created\":2,\"refused\":[{\"row\":3}]}", Text(withResult));
+        Assert.DoesNotContain("\"result\"", Text(withoutResult));
+    }
+
     [Theory]
     [InlineData(10, false)]
     [InlineData(500, true)]
