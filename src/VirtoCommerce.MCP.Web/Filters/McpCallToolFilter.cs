@@ -42,7 +42,6 @@ public class McpCallToolFilter(
     private const string ConfirmField = "confirm";
     private const string ConfirmationStatePrefix = "mcp-confirm:";
     private const int MaxConfirmationArguments = 10;
-    private const int MaxConfirmationValueLength = 120;
     private const string ConfirmationProtectorPurpose = "VirtoCommerce.MCP.Confirmation.v1";
     private const string UsedConfirmationKeyPrefix = "VirtoCommerce.MCP.Confirmation.Used:";
 
@@ -652,7 +651,7 @@ public class McpCallToolFilter(
             : new Dictionary<string, string>(StringComparer.Ordinal);
     }
 
-    // The values of a JSON object of arguments as short texts
+    // The values of a JSON object of arguments as short texts, cut as McpShortening cuts data
     private static Dictionary<string, string> ToShortTexts(string argumentsJson)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -664,7 +663,7 @@ public class McpCallToolFilter(
         foreach (var (name, value) in values)
         {
             var text = value is JsonValue scalar && scalar.TryGetValue<string>(out var str) ? str : value?.ToJsonString(McpSerialization.Options) ?? "null";
-            result[name] = text.Length > MaxConfirmationValueLength ? text[..MaxConfirmationValueLength] + "…" : text;
+            result[name] = McpShortening.ShortenText(text);
         }
 
         return result;

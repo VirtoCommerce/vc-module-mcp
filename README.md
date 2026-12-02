@@ -403,6 +403,7 @@ The MCP endpoints check that a token was issued for them. The platform accepts t
 - The requester's dry run sees the requester as `RequestContext.User` only; `HttpContext.User` and the platform services that read the current user still see the approver. A tool's dry run should take the user from its request context.
 - The dry run runs again at approval, so a dry run must not have side effects (counters, lookups that write).
 - The approver sees the preview of the dry run made when the change was submitted, but an approval does not apply that preview: the tool runs with the request's arguments on the data as they are at approval. When the data changed while the change waited, the approval is either refused, because the requester's dry run now fails (the change stays pending: reject it, or ask the requester to submit it again), or it applies what the preview did not show: an argument that holds a complete list, for example, removes an entry added in the meantime. The result recorded with the change shows what the tool did, in **Agent approvals** and in `get_pending_change`. So approve a change soon, and reject one whose object changed since it was submitted, so that the requester submits it again.
+- `get_pending_change`, `approve_pending_change` and `reject_pending_change` answer with the arguments whole when they take at most 16 KB (16,384 characters). Longer arguments come back shortened, so that a client can pass the answer to its model, at any depth and as `McpShortening` shortens data ([Previews](#previews)): a list of more than 30 items is replaced by `{ "truncated": true, "length": <its characters>, "items": <its number of items>, "first": [<its first 20 items>] }`, and a text of more than 55 characters shows its first 50 and ends with `...`. Objects and shorter lists stay, their contents shortened the same way. When items with many fields still make the arguments shown longer than 16 KB, the lists show half as many items, and half again, down to 1. `arguments_note`, before `arguments`, gives the length of the whole arguments, names the truncated lists (`rows`, `rows[].images`) and says when texts were cut. The stored arguments stay whole: the approved run uses them, and an approver sees them whole in **Agent approvals**. `approve_pending_change` tells the agent to say so to the user before the user asks to approve. A solution sets other limits with a subclass of `McpArgumentsShortener`.
 - A change expires after `MCP.Approval.PendingChangeLifetimeHours` (72 by default) and can no longer be approved.
 - A change is executed at most once, even if two approvers, or two replicas, approve it at the same time.
 - A call with `dryRun: true` changes nothing, so it runs right away instead of being submitted.
@@ -414,7 +415,7 @@ Changes are reviewed in the back office or with the first four tools below, pres
 | Tool | Purpose | Who |
 | --- | --- | --- |
 | `list_pending_changes` | Compact list of submitted changes, by status | approvers: all changes; others: their own |
-| `get_pending_change` | Arguments, dry-run preview, reviewer and result of one change | approvers: any change; others: their own |
+| `get_pending_change` | Arguments, dry-run preview, reviewer and result of one change; arguments longer than 16 KB come back shortened, as `arguments_note` says ([Approval](#approval)) | approvers: any change; others: their own |
 | `approve_pending_change` | Approves the change and runs the tool with the stored arguments, as the approver, after the requester's dry run passes; its confirmation in the chat shows the tool, the requester and the masked arguments of the change; with a client that cannot ask, it is refused and the change is approved in the back office | approvers only |
 | `reject_pending_change` | Rejects the change; the requester uses it to withdraw their own change | approvers: any change; others: their own |
 | `get_job_status` | Status and progress of a background job started by a bulk tool | the user who started it, the requester of the change that started it, approvers |
@@ -598,6 +599,14 @@ var preview = new McpChangePreview { Action = "extend", ObjectType = "promotion"
     .AddWarning("Estimated extra discount cost: about 30,000 USD.");
 ```
 
+A preview of many objects gives counts and examples rather than every object, and shortens its data as `McpShortening` does, the same in every module:
+
+- `ShortenText` cuts a text of more than 55 characters to its first 50 and `...`; a text only a little longer than 50 stays whole.
+- `ShortenList` shows the first 20 items of a list of more than 30, and every item of a shorter one.
+- `PickExamples` picks the examples of a list: every item of up to 30, else 20 picked by a hash of each item's key (SHA-256 of the key in lower case), shown in the list's order. The same items give the same examples in any order and in every process, so the dry run, the stored preview and a later dry run show the same ones.
+
+Shorten data only (names, descriptions, values, the items of a list), and write the tool's own messages, warnings and summaries whole.
+
 ### Approval conditions
 
 When only some calls of a tool are risky, name a condition: a public static method of the tool class that decides from the arguments.
@@ -623,7 +632,7 @@ A call that changes something at once, without a second person, can still ask it
 public object PausePromotion(string promotion_id, string reason, bool dryRun = false) { ... }
 ```
 
-- `{argument}` in the message is replaced by the value of that argument of the call; `[McpSensitive]` values are shown as `***`. Without a message, the question names the tool and lists its arguments.
+- `{argument}` in the message is replaced by the value of that argument of the call; `[McpSensitive]` values are shown as `***`, and a value of more than 55 characters shows its first 50 and `...` ([Previews](#previews)). Without a message, the question names the tool and lists its arguments.
 - A declined or dismissed question ends the call with a tool error ("The user did not confirm the call, so nothing was done"), and the call is audited as `Declined`. A confirmed call runs and is audited as usual; the question itself is not audited.
 - A dry run (`dryRun: true`) does not ask. A tool with both attributes asks before it submits the change for approval.
 - The answer is tied to the question: the server issues the question's state protected with ASP.NET Core data protection (signed and encrypted), bound to the user, the tool, the arguments and a nonce, and valid for 10 minutes and once. A client cannot make up a state and attach an answer to its first call; if the agent repeats the call with other arguments, the user is asked again.

@@ -95,8 +95,10 @@ public class McpApprovalTools(
     }
 
     [McpServerTool(Name = ModuleConstants.ToolNames.GetPendingChange, ReadOnly = true, Destructive = false, Idempotent = true)]
-    [Description("Get one change submitted for approval: the tool, its exact arguments, the dry-run preview, " +
-        "and, once reviewed, the reviewer and the execution result. A user who is not an approver gets only their own changes.")]
+    [Description("Get one change submitted for approval: the tool, its arguments, the dry-run preview, " +
+        "and, once reviewed, the reviewer and the execution result. Long arguments come shortened, as arguments_note then " +
+        "says: a long list shows its first items, and a long text ends with \"...\"; an approver sees them whole in Agent " +
+        "approvals in the Admin Shell. A user who is not an approver gets only their own changes.")]
     public async Task<object> GetPendingChange(
         RequestContext<CallToolRequestParams> requestContext,
         [Description("Id of the change.")] string change_id)
@@ -112,6 +114,8 @@ public class McpApprovalTools(
     [McpRequiresConfirmation("Approve change {change_id} and run it now, as you?", Fallback = McpConfirmationFallback.Refuse)]
     [Description("Approve a pending change and execute it right away with the stored arguments, as the approving user. " +
         "Only approve after the user has reviewed the change with get_pending_change and explicitly asked to approve it. " +
+        "When get_pending_change answers with arguments_note, it shows only part of the arguments: tell the user so, and that " +
+        "an approver sees them whole in Agent approvals, before the user asks to approve. " +
         "A change cannot be approved by the user who requested it, and the approver must be allowed to run the tool.")]
     public async Task<object> ApprovePendingChange(
         RequestContext<CallToolRequestParams> requestContext,
@@ -212,14 +216,19 @@ public class McpApprovalTools(
         return !string.IsNullOrEmpty(userId) && string.Equals(change.RequestedByUserId, userId, StringComparison.OrdinalIgnoreCase);
     }
 
+    // The change as the approval tools answer it. Long arguments are shortened (McpArgumentsShortener), and the note
+    // before them says so.
     private object ToDetails(McpPendingChange change)
     {
+        var (arguments, argumentsNote) = AbstractTypeFactory<McpArgumentsShortener>.TryCreateInstance().Shorten(change.GetMaskedArguments());
+
         return new
         {
             change_id = change.Id,
             tool_name = change.ToolName,
             status = change.IsExpired(timeProvider.GetUtcNow().UtcDateTime) ? McpPendingChangeStatus.Expired : change.Status,
-            arguments = McpToolResultJson.Parse(change.GetMaskedArguments()),
+            arguments_note = argumentsNote,
+            arguments,
             preview = McpToolResultJson.Unwrap(change.Preview),
             requested_by = change.RequestedByUserName,
             requested_at = change.CreatedDate,
