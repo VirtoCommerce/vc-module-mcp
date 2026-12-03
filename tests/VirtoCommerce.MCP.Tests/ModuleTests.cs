@@ -25,7 +25,7 @@ public class ModuleTests
     [InlineData(typeof(McpCallToolFilter), ServiceLifetime.Scoped)]
     [InlineData(typeof(McpSettingsService), ServiceLifetime.Transient)]
     [InlineData(typeof(IMcpLinkResolver), ServiceLifetime.Transient)]
-    [InlineData(typeof(McpArgumentsShortener), ServiceLifetime.Transient)]
+    [InlineData(typeof(IMcpArgumentsShortener), ServiceLifetime.Transient)]
     public void Initialize_Should_RegisterServicesWithTheExpectedLifetime(Type serviceType, ServiceLifetime lifetime)
     {
         // Act

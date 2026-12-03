@@ -1831,7 +1831,7 @@ public sealed class McpScopedEndpointTests : IAsyncLifetime
         services.AddScoped<McpCallToolFilter>();
         services.AddTransient<IMcpLinkResolver, McpLinkResolver>();
         services.AddTransient<McpAdminShellLinks>();
-        services.AddTransient<McpArgumentsShortener>();
+        services.AddTransient<IMcpArgumentsShortener, McpArgumentsShortener>();
         services.AddSingleton(CreateAdminUIAppService());
         services.AddSingleton(Mock.Of<IOpenIddictTokenManager>());
         services.AddSingleton(_settingsManager.Object);

@@ -1,16 +1,51 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
-using VirtoCommerce.MCP.Core;
+using VirtoCommerce.MCP.Core.Extensions;
 using Xunit;
 
-namespace VirtoCommerce.MCP.Tests;
+namespace VirtoCommerce.MCP.Tests.Extensions;
 
 // The one way data is shortened: a text of more than 55 characters shows its first 50 and "...", a list of more than 30
 // items shows 20, and the examples of a long list are picked by a hash of their keys. The expected examples were computed
 // apart from this code, by a script of the same hash.
 [Trait("Category", "Unit")]
-public class McpShorteningTests
+public class McpShorteningExtensionsTests
 {
+    // The items ShortenList shows, separated by commas, and how many it leaves out: a list of up to 4 and a half (6) items
+    // is joined whole.
+    [Theory]
+    [InlineData(3, "1, 2, 3")]
+    [InlineData(6, "1, 2, 3, 4, 5, 6")]
+    [InlineData(7, "1, 2, 3, 4 and 3 more")]
+    public void JoinShortened_Should_JoinTheItemsShown_AndCountTheOthers(int count, string expected)
+    {
+        // Arrange
+        var items = Enumerable.Range(1, count).Select(x => x.ToString(CultureInfo.InvariantCulture)).ToList();
+
+        // Act
+        var result = items.JoinShortened(4);
+
+        // Assert
+        Assert.Equal(expected, result);
+    }
+
+    // Without a limit of its own, the list rule: more than 30 items show their first 20.
+    [Theory]
+    [InlineData(30, 30)]
+    [InlineData(31, 20)]
+    public void JoinShortened_Should_ShowTheFirst20_OfAListOfMoreThan30(int count, int shown)
+    {
+        // Arrange
+        var items = Enumerable.Range(1, count).Select(x => $"v{x}").ToList();
+
+        // Act
+        var result = items.JoinShortened();
+
+        // Assert
+        Assert.Equal(string.Join(", ", items.Take(shown)) + (shown < count ? $" and {count - shown} more" : string.Empty), result);
+    }
+
     [Theory]
     [InlineData(50, false)]
     [InlineData(55, false)]
@@ -21,7 +56,7 @@ public class McpShorteningTests
         var text = string.Concat(Enumerable.Range(0, length).Select(x => (char)('a' + (x % 26))));
 
         // Act
-        var result = McpShortening.ShortenText(text);
+        var result = McpShorteningExtensions.ShortenText(text);
 
         // Assert
         Assert.Equal(cut ? $"{text[..50]}..." : text, result);
@@ -35,7 +70,7 @@ public class McpShorteningTests
         var text = $"{new string('a', 49)}\U0001F600{new string('b', 10)}";
 
         // Act
-        var result = McpShortening.ShortenText(text);
+        var result = McpShorteningExtensions.ShortenText(text);
 
         // Assert
         Assert.Equal($"{new string('a', 49)}...", result);
@@ -47,7 +82,7 @@ public class McpShorteningTests
     public void ShortenText_Should_KeepNoText(string text)
     {
         // Act
-        var result = McpShortening.ShortenText(text);
+        var result = McpShorteningExtensions.ShortenText(text);
 
         // Assert
         Assert.Equal(text, result);
@@ -60,7 +95,7 @@ public class McpShorteningTests
     public void ShortenText_Should_CutByTheGivenLength_AndItsTenth(int length, string expected)
     {
         // Act
-        var result = McpShortening.ShortenText("abcdefghijklmnopqrstuvwxyz"[..length], 10);
+        var result = McpShorteningExtensions.ShortenText("abcdefghijklmnopqrstuvwxyz"[..length], 10);
 
         // Assert
         Assert.Equal(expected, result);
@@ -77,7 +112,7 @@ public class McpShorteningTests
         var items = Enumerable.Range(1, count).ToList();
 
         // Act
-        var result = McpShortening.ShortenList(items);
+        var result = McpShorteningExtensions.ShortenList(items);
 
         // Assert
         Assert.Equal(Enumerable.Range(1, shown), result);
@@ -90,7 +125,7 @@ public class McpShorteningTests
     public void ShortenList_Should_ShowTheGivenNumberOfItems_OfAListOfMoreThanItAndAHalf(int count, int shown)
     {
         // Act
-        var result = McpShortening.ShortenList(Enumerable.Range(1, count).ToList(), 4);
+        var result = McpShorteningExtensions.ShortenList(Enumerable.Range(1, count).ToList(), 4);
 
         // Assert
         Assert.Equal(Enumerable.Range(1, shown), result);
@@ -106,7 +141,7 @@ public class McpShorteningTests
         var skus = GetJackets(count).AsEnumerable().Reverse().ToList();
 
         // Act
-        var result = McpShortening.PickExamples(skus, x => x, x => null);
+        var result = McpShorteningExtensions.PickExamples(skus, x => x, x => null);
 
         // Assert
         Assert.Equal(skus, result);
@@ -122,7 +157,7 @@ public class McpShorteningTests
     public void PickExamples_Should_Pick20ByTheHashOfTheirKeys_InTheListsOrder(int count, string expected)
     {
         // Act
-        var result = McpShortening.PickExamples(GetJackets(count), x => x, x => null);
+        var result = McpShorteningExtensions.PickExamples(GetJackets(count), x => x, x => null);
 
         // Assert
         Assert.Equal(expected.Split(' '), result);
@@ -138,9 +173,9 @@ public class McpShorteningTests
         var lowerCase = skus.Select(x => x.ToLowerInvariant()).ToList();
 
         // Act
-        var picked = McpShortening.PickExamples(skus, x => x, x => null);
-        var pickedReversed = McpShortening.PickExamples(reversed, x => x, x => null);
-        var pickedLowerCase = McpShortening.PickExamples(lowerCase, x => x, x => null);
+        var picked = McpShorteningExtensions.PickExamples(skus, x => x, x => null);
+        var pickedReversed = McpShorteningExtensions.PickExamples(reversed, x => x, x => null);
+        var pickedLowerCase = McpShorteningExtensions.PickExamples(lowerCase, x => x, x => null);
 
         // Assert
         Assert.Equal(picked.Reverse(), pickedReversed);
@@ -156,8 +191,8 @@ public class McpShorteningTests
         var items = Enumerable.Range(1, 31).Select(x => (Sku: $"T-{x:000}", Id: $"p-T-{x:000}")).Append((Sku: "T-002", Id: "p-0")).ToList();
 
         // Act
-        var picked = McpShortening.PickExamples(items, x => x.Sku, x => x.Id);
-        var pickedReversed = McpShortening.PickExamples(items.AsEnumerable().Reverse().ToList(), x => x.Sku, x => x.Id);
+        var picked = McpShorteningExtensions.PickExamples(items, x => x.Sku, x => x.Id);
+        var pickedReversed = McpShorteningExtensions.PickExamples(items.AsEnumerable().Reverse().ToList(), x => x.Sku, x => x.Id);
 
         // Assert
         Assert.Contains(("T-002", "p-0"), picked);

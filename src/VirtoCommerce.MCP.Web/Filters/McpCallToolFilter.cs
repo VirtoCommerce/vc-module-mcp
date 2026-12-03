@@ -651,7 +651,7 @@ public class McpCallToolFilter(
             : new Dictionary<string, string>(StringComparer.Ordinal);
     }
 
-    // The values of a JSON object of arguments as short texts, cut as McpShortening cuts data
+    // The values of a JSON object of arguments as short texts, cut as McpShorteningExtensions cuts data
     private static Dictionary<string, string> ToShortTexts(string argumentsJson)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -663,7 +663,7 @@ public class McpCallToolFilter(
         foreach (var (name, value) in values)
         {
             var text = value is JsonValue scalar && scalar.TryGetValue<string>(out var str) ? str : value?.ToJsonString(McpSerialization.Options) ?? "null";
-            result[name] = McpShortening.ShortenText(text);
+            result[name] = text.ShortenText();
         }
 
         return result;

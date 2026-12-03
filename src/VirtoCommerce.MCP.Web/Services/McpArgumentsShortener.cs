@@ -3,11 +3,13 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json.Nodes;
 using VirtoCommerce.MCP.Core;
+using VirtoCommerce.MCP.Core.Extensions;
+using VirtoCommerce.MCP.Core.Services;
 
 namespace VirtoCommerce.MCP.Web.Services;
 
 // The arguments of a pending change as the approval tools show them to an agent. Arguments of up to ArgumentsLimit
-// characters (16 KB) are shown whole. Longer ones are shortened at any depth, as McpShortening shortens data: a list of
+// characters (16 KB) are shown whole. Longer ones are shortened at any depth, as McpShorteningExtensions shortens data: a list of
 // more than 30 items is replaced by what it was (its length, its number of items) and its first 20 items, and a text of
 // more than 55 characters shows its first 50 and ends with "...". Objects and shorter lists stay, their contents
 // shortened the same way, so every item shown keeps its fields. Items with many fields can still make the arguments
@@ -18,20 +20,23 @@ namespace VirtoCommerce.MCP.Web.Services;
 // above 50,000 characters in a file). The stored arguments are never changed: the approved run and the jobs read them
 // whole, and an approver sees them whole in Agent approvals. The arguments are measured as the answer writes the JSON,
 // with letters as they are (McpSerialization), and a text is cut by its own letters. The numbers above are the
-// defaults. The class is not in a package (VirtoCommerce.MCP.Web): its limits and steps are virtual, and it is
-// registered in DI, for this repository's own modules and tests.
-public class McpArgumentsShortener
+// defaults. A solution replaces it through IMcpArgumentsShortener (MCP.Core). The class itself is not in a package
+// (VirtoCommerce.MCP.Web): its limits and steps are virtual for this repository's own modules and tests.
+public class McpArgumentsShortener : IMcpArgumentsShortener
 {
     public const int MaxArgumentsLength = 16 * 1024;
+
+    // While the arguments shown are too long, each try shows this many times fewer items per list.
+    private const int ListItemsDivisor = 2;
 
     // Arguments of up to this many characters are shown whole.
     protected virtual int ArgumentsLimit => MaxArgumentsLength;
 
-    // A text of more than this and a tenth shows this many characters (McpShortening.ShortenText).
-    protected virtual int MaxTextLength => McpShortening.MaxTextLength;
+    // A text of more than this and a tenth shows this many characters (McpShorteningExtensions.ShortenText).
+    protected virtual int MaxTextLength => McpShorteningExtensions.MaxTextLength;
 
-    // A list of more than this and a half shows this many items (McpShortening.ShortenList).
-    protected virtual int MaxListItems => McpShortening.MaxListItems;
+    // A list of more than this and a half shows this many items (McpShorteningExtensions.ShortenList).
+    protected virtual int MaxListItems => McpShorteningExtensions.MaxListItems;
 
     // The masked arguments to show, and the note that says what was shortened: null when nothing was.
     public virtual (JsonNode Arguments, string Note) Shorten(string maskedArguments)
@@ -52,7 +57,7 @@ public class McpArgumentsShortener
 
         // The list rule with MaxListItems; while the arguments shown are longer than ArgumentsLimit, again with half as many
         // items, down to 1.
-        for (var listItems = MaxListItems; ; listItems /= 2)
+        for (var listItems = MaxListItems; ; listItems /= ListItemsDivisor)
         {
             var shown = parameters.DeepClone().AsObject();
             var shortened = new ShortenedParts { ListItems = listItems };
@@ -75,7 +80,7 @@ public class McpArgumentsShortener
                 return members;
 
             case JsonArray list:
-                var items = McpShortening.ShortenList(list, shortened.ListItems);
+                var items = list.ShortenList(shortened.ListItems);
                 var itemPath = $"{path}[]";
                 if (items.Count == list.Count)
                 {
@@ -101,7 +106,7 @@ public class McpArgumentsShortener
                 };
 
             case JsonValue text when text.TryGetValue<string>(out var textValue):
-                var shownText = McpShortening.ShortenText(textValue, MaxTextLength);
+                var shownText = textValue.ShortenText(MaxTextLength);
                 if (shownText == textValue)
                 {
                     return text;
@@ -147,14 +152,14 @@ public class McpArgumentsShortener
                 ? string.Create(CultureInfo.InvariantCulture, $" ({MaxListItems} would show more than {ArgumentsLimit:N0} characters)")
                 : string.Empty;
             parts.Add(string.Create(CultureInfo.InvariantCulture,
-                $"Lists of more than {McpShortening.GetMaxWholeListItems(shortened.ListItems)} items are replaced by their first {shortened.ListItems}{fewer}, " +
+                $"Lists of more than {McpShorteningExtensions.GetMaxWholeListItems(shortened.ListItems)} items are replaced by their first {shortened.ListItems}{fewer}, " +
                 $"with \"truncated\": true and the list's length and number of items: {string.Join(", ", shortened.Lists)}."));
         }
 
         if (shortened.HasTexts)
         {
             parts.Add(string.Create(CultureInfo.InvariantCulture,
-                $"Texts of more than {McpShortening.GetMaxWholeTextLength(MaxTextLength)} characters show their first {MaxTextLength} " +
+                $"Texts of more than {McpShorteningExtensions.GetMaxWholeTextLength(MaxTextLength)} characters show their first {MaxTextLength} " +
                 $"and end with \"...\"."));
         }
 

@@ -220,7 +220,7 @@ public class McpApprovalTools(
     // before them says so.
     private object ToDetails(RequestContext<CallToolRequestParams> requestContext, McpPendingChange change)
     {
-        var (arguments, argumentsNote) = requestContext.Services.GetRequiredService<McpArgumentsShortener>().Shorten(change.GetMaskedArguments());
+        var (arguments, argumentsNote) = requestContext.Services.GetRequiredService<IMcpArgumentsShortener>().Shorten(change.GetMaskedArguments());
 
         return new
         {
