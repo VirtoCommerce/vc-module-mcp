@@ -167,6 +167,26 @@ public class McpTrackedJobHandlerTests
         Assert.Equal("{\"done_count\":3,\"refused_items\":[2]}", _savedResults.Last());
     }
 
+    // A result the handler sets before it reports progress is saved with that progress, while the job still runs, so
+    // get_job_status returns it before the job ends.
+    [Fact]
+    public async Task Execute_Should_SaveTheResult_With_TheNextProgressSave()
+    {
+        // Arrange: the results saved so far when the handler reports its second item, while the job runs
+        var handler = CreateHandler();
+        var savedWhileRunning = new List<string>();
+        _progress
+            .Setup(x => x.Report(It.Is<JobProgressInfo>(p => p.ProcessedCount == 2), It.IsAny<CancellationToken>()))
+            .Callback(() => savedWhileRunning.AddRange(_savedResults))
+            .Returns(Task.CompletedTask);
+
+        // Act
+        await handler.Execute(CreatePayload(new CountPayload { Count = 2, SetResult = true }), CreateContext(), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(["{\"done_count\":2,\"refused_items\":[2]}"], savedWhileRunning);
+    }
+
     // A job that fails after its handler set a result keeps that result: it says what was done before the failure.
     [Fact]
     public async Task Execute_Should_SaveThePartialResult_When_TheJobFails()
@@ -181,6 +201,24 @@ public class McpTrackedJobHandlerTests
         // Assert
         Assert.Equal(McpJobStatus.Failed, _jobs["job-1"].Status);
         Assert.Equal("{\"done_count\":1,\"refused_items\":[2]}", _savedResults.Last());
+    }
+
+    // A job canceled after its handler set a result keeps that result: it says what was done before the cancel.
+    [Fact]
+    public async Task Execute_Should_SaveThePartialResult_When_TheJobIsCanceled()
+    {
+        // Arrange
+        var handler = CreateHandler();
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+
+        // Act
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            handler.Execute(CreatePayload(new CountPayload { Count = 2, SetResult = true, Cancel = true }), CreateContext(), cancellation.Token));
+
+        // Assert
+        Assert.Equal(McpJobStatus.Canceled, _jobs["job-1"].Status);
+        Assert.Equal("{\"done_count\":2,\"refused_items\":[2]}", _savedResults.Last());
     }
 
     [Fact]

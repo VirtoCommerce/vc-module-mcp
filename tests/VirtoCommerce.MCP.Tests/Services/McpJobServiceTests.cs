@@ -11,7 +11,6 @@ using VirtoCommerce.MCP.Core.Models;
 using VirtoCommerce.MCP.Data.Models;
 using VirtoCommerce.MCP.Data.Services;
 using VirtoCommerce.Platform.Caching;
-using VirtoCommerce.Platform.Core.Caching;
 using VirtoCommerce.Platform.Core.Common;
 using VirtoCommerce.Platform.Core.Events;
 using Xunit;

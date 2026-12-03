@@ -11,12 +11,15 @@ namespace VirtoCommerce.MCP.Web.Services;
 // more than 30 items is replaced by what it was (its length, its number of items) and its first 20 items, and a text of
 // more than 55 characters shows its first 50 and ends with "...". Objects and shorter lists stay, their contents
 // shortened the same way, so every item shown keeps its fields. Items with many fields can still make the arguments
-// shown longer than ArgumentsLimit: then the lists show half as many items, and half again, down to 1. The answer then
-// stays well below what a client passes to a model (Claude Code keeps a result above 50,000 characters in a file). The
-// stored arguments are never changed: the approved run and the jobs read them whole, and an approver sees them whole in
-// Agent approvals. The arguments are measured as the answer writes the JSON, with letters as they are (McpSerialization),
-// and a text is cut by its own letters. The numbers above are the defaults: a solution sets its own limits, or changes
-// how arguments are shortened, by registering its subclass in DI in place of this class.
+// shown longer than ArgumentsLimit: then the lists show half as many items, and half again, down to 1. Only the lists
+// and the texts are bounded: an object is never cut, so a wide object, or one wide item, can still make the arguments
+// shown longer than ArgumentsLimit. The preview and the result beside them in the answer are not shortened: the tool
+// that made them keeps them short, as a client might not pass a long answer to its model (Claude Code keeps a result
+// above 50,000 characters in a file). The stored arguments are never changed: the approved run and the jobs read them
+// whole, and an approver sees them whole in Agent approvals. The arguments are measured as the answer writes the JSON,
+// with letters as they are (McpSerialization), and a text is cut by its own letters. The numbers above are the
+// defaults. The class is not in a package (VirtoCommerce.MCP.Web): its limits and steps are virtual, and it is
+// registered in DI, for this repository's own modules and tests.
 public class McpArgumentsShortener
 {
     public const int MaxArgumentsLength = 16 * 1024;
