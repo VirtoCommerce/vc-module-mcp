@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -82,7 +83,8 @@ public class McpJobServiceTests : McpTestsBase
         await _service.SaveChangesAsync([job]);
 
         // Assert
-        var saved = CreateDbContext().Set<McpJobEntity>().Single(x => x.Id == JobId);
+        await using var dbContext = CreateDbContext();
+        var saved = await dbContext.Set<McpJobEntity>().AsNoTracking().SingleAsync(x => x.Id == JobId, TestContext.Current.CancellationToken);
         Assert.Equal(job.Result, saved.Result);
         Assert.Equal(job.Result, saved.ToModel(new McpJob()).Result);
     }

@@ -213,7 +213,7 @@ public class McpTrackedJobHandler(
             }
         }
 
-        // Saved with the next progress and when the job ends: the job's final save writes it in every outcome.
+        // Saved with the next progress save and when the job ends: the job's final save writes it in every outcome.
         public Task SetResultAsync(object result, CancellationToken cancellationToken = default)
         {
             job.Result = result == null ? null : System.Text.Json.JsonSerializer.Serialize(result, McpSerialization.Options);

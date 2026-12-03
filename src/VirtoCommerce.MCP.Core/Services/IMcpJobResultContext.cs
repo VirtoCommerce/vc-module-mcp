@@ -9,6 +9,6 @@ namespace VirtoCommerce.MCP.Core.Services;
 public interface IMcpJobResultContext
 {
     // Replaces the job's result with the object, serialized as tool answers are; null removes it. It is saved with the
-    // job's next progress and when the job ends, also when the job fails or is canceled, so a partial result is kept.
+    // job's next progress save and when the job ends, also when the job fails or is canceled, so a partial result is kept.
     Task SetResultAsync(object result, CancellationToken cancellationToken = default);
 }

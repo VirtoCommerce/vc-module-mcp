@@ -12,10 +12,11 @@ namespace VirtoCommerce.MCP.Web.Services;
 // more than 55 characters shows its first 50 and ends with "...". Objects and shorter lists stay, their contents
 // shortened the same way, so every item shown keeps its fields. Items with many fields can still make the arguments
 // shown longer than ArgumentsLimit: then the lists show half as many items, and half again, down to 1. The answer then
-// stays well below what a client passes to a model (Claude Code keeps a result above 50,000 characters in a file). The stored arguments are never changed: the
-// approved run and the jobs read them whole, and an approver sees them whole in Agent approvals. The arguments are
-// measured as the answer writes the JSON, with letters as they are (McpSerialization), and a text is cut by its own
-// letters. Created by AbstractTypeFactory: a solution overrides it, its limits included, by registering its subclass.
+// stays well below what a client passes to a model (Claude Code keeps a result above 50,000 characters in a file). The
+// stored arguments are never changed: the approved run and the jobs read them whole, and an approver sees them whole in
+// Agent approvals. The arguments are measured as the answer writes the JSON, with letters as they are (McpSerialization),
+// and a text is cut by its own letters. The numbers above are the defaults: a solution sets its own limits, or changes
+// how arguments are shortened, by registering its subclass in DI in place of this class.
 public class McpArgumentsShortener
 {
     public const int MaxArgumentsLength = 16 * 1024;
@@ -50,7 +51,7 @@ public class McpArgumentsShortener
         // items, down to 1.
         for (var listItems = MaxListItems; ; listItems /= 2)
         {
-            var shown = McpToolResultJson.Parse(maskedArguments).AsObject();
+            var shown = parameters.DeepClone().AsObject();
             var shortened = new ShortenedParts { ListItems = listItems };
             ShortenMembers(shown, path: null, shortened);
 
@@ -72,11 +73,12 @@ public class McpArgumentsShortener
 
             case JsonArray list:
                 var items = McpShortening.ShortenList(list, shortened.ListItems);
+                var itemPath = $"{path}[]";
                 if (items.Count == list.Count)
                 {
                     for (var i = 0; i < list.Count; i++)
                     {
-                        Replace(list, i, ShortenValue(list[i], $"{path}[]", shortened));
+                        Replace(list, i, ShortenValue(list[i], itemPath, shortened));
                     }
 
                     return list;
@@ -92,7 +94,7 @@ public class McpArgumentsShortener
                     ["truncated"] = true,
                     ["length"] = Measure(list),
                     ["items"] = list.Count,
-                    ["first"] = new JsonArray(items.Select(x => ShortenValue(x?.DeepClone(), $"{path}[]", shortened)).ToArray()),
+                    ["first"] = new JsonArray(items.Select(x => ShortenValue(x?.DeepClone(), itemPath, shortened)).ToArray()),
                 };
 
             case JsonValue text when text.TryGetValue<string>(out var textValue):

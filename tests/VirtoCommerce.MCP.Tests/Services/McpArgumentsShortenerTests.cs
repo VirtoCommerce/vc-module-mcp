@@ -14,9 +14,12 @@ namespace VirtoCommerce.MCP.Tests.Services;
 [Trait("Category", "Unit")]
 public class McpArgumentsShortenerTests
 {
-    private const string AgentApprovals = "Agent approvals: Admin Shell > Configuration > AI agents (MCP) > Agent approvals";
+    private const string AgentApprovals = McpAdminShellLinks.ApprovalsScreen;
     private const string ListsSentence = "Lists of more than 30 items are replaced by their first 20, with \"truncated\": true and the list's length and number of items: ";
     private const string TextsSentence = "Texts of more than 55 characters show their first 50 and end with \"...\".";
+
+    // A text that alone makes the arguments longer than 16 KB.
+    private static readonly string _longComment = new('x', 20000);
 
     [Theory]
     [InlineData(McpArgumentsShortener.MaxArgumentsLength, false)]
@@ -64,7 +67,7 @@ public class McpArgumentsShortenerTests
     {
         // Arrange: a long comment makes the arguments longer than 16 KB
         var notes = Enumerable.Range(1, count).Select(x => (JsonNode)new JsonObject { ["id"] = $"n{x}" }).ToArray();
-        var arguments = new JsonObject { ["notes"] = new JsonArray(notes), ["comment"] = new string('x', 20000) }.ToJsonString();
+        var arguments = new JsonObject { ["notes"] = new JsonArray(notes), ["comment"] = _longComment }.ToJsonString();
 
         // Act
         var (result, _) = Shorten(arguments);
@@ -134,7 +137,7 @@ public class McpArgumentsShortenerTests
         var arguments = new JsonObject
         {
             ["setup"] = new JsonObject { ["description"] = longText, ["rows"] = new JsonArray(row) },
-            ["comment"] = new string('x', 20000),
+            ["comment"] = _longComment,
         }.ToJsonString();
 
         // Act
@@ -157,7 +160,7 @@ public class McpArgumentsShortenerTests
     {
         // Arrange: lists inside the items of a long list, and a long text
         var rows = Enumerable.Range(1, 300).Select(x => (JsonNode)new JsonObject { ["images"] = ToList(GetPromotionIds(40)) }).ToArray();
-        var arguments = new JsonObject { ["promotion_ids"] = ToList(GetPromotionIds(2000)), ["rows"] = new JsonArray(rows), ["comment"] = new string('x', 20000) }.ToJsonString();
+        var arguments = new JsonObject { ["promotion_ids"] = ToList(GetPromotionIds(2000)), ["rows"] = new JsonArray(rows), ["comment"] = _longComment }.ToJsonString();
 
         // Act
         var (_, note) = Shorten(arguments);
@@ -175,7 +178,7 @@ public class McpArgumentsShortenerTests
     {
         // Arrange
         var listsOnly = new JsonObject { ["promotion_ids"] = ToList(GetPromotionIds(2000)) }.ToJsonString();
-        var textsOnly = new JsonObject { ["comment"] = new string('x', 20000) }.ToJsonString();
+        var textsOnly = new JsonObject { ["comment"] = _longComment }.ToJsonString();
 
         // Act
         var (_, listsNote) = Shorten(listsOnly);

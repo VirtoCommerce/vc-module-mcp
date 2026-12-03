@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -106,7 +107,7 @@ public class McpApprovalTools(
         requestContext.SetAuditPendingChangeId(change_id);
         var change = await GetVisibleChangeAsync(requestContext.User, change_id);
 
-        return ToDetails(change);
+        return ToDetails(requestContext, change);
     }
 
     [McpServerTool(Name = ModuleConstants.ToolNames.ApprovePendingChange, ReadOnly = false, Destructive = true, Idempotent = false)]
@@ -158,7 +159,7 @@ public class McpApprovalTools(
         var succeeded = result.IsError != true;
         change = await approvalService.CompleteAsync(change, JsonSerializer.Serialize(result, McpJsonUtilities.DefaultOptions), succeeded);
 
-        return ToDetails(change);
+        return ToDetails(requestContext, change);
     }
 
     [McpServerTool(Name = ModuleConstants.ToolNames.RejectPendingChange, ReadOnly = false, Destructive = false, Idempotent = false)]
@@ -175,7 +176,7 @@ public class McpApprovalTools(
 
         var change = await approvalService.RejectAsync(change_id, user.GetUserId(), user.GetUserName(), reason);
 
-        return ToDetails(change);
+        return ToDetails(requestContext, change);
     }
 
     private McpScope Scope => httpContextAccessor.HttpContext?.GetMcpScope() ?? throw new McpException("Pending changes are reviewed in an MCP scope.");
@@ -218,9 +219,9 @@ public class McpApprovalTools(
 
     // The change as the approval tools answer it. Long arguments are shortened (McpArgumentsShortener), and the note
     // before them says so.
-    private object ToDetails(McpPendingChange change)
+    private object ToDetails(RequestContext<CallToolRequestParams> requestContext, McpPendingChange change)
     {
-        var (arguments, argumentsNote) = AbstractTypeFactory<McpArgumentsShortener>.TryCreateInstance().Shorten(change.GetMaskedArguments());
+        var (arguments, argumentsNote) = requestContext.Services.GetRequiredService<McpArgumentsShortener>().Shorten(change.GetMaskedArguments());
 
         return new
         {

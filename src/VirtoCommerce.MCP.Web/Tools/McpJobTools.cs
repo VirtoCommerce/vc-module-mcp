@@ -1,7 +1,6 @@
 using System;
 using System.ComponentModel;
 using System.Security.Claims;
-using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -55,8 +54,8 @@ public class McpJobTools(
             started_at = job.StartedDate,
             finished_at = job.FinishedDate,
             pending_change_id = job.PendingChangeId,
-            preview = string.IsNullOrEmpty(job.Preview) ? null : JsonNode.Parse(job.Preview),
-            result = string.IsNullOrEmpty(job.Result) ? null : JsonNode.Parse(job.Result),
+            preview = McpToolResultJson.Parse(job.Preview),
+            result = McpToolResultJson.Parse(job.Result),
         };
     }
 

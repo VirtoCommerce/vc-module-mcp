@@ -1269,7 +1269,7 @@ public sealed class McpScopedEndpointTests : IAsyncLifetime
         Assert.Equal((true, 2000, 20), (promotionIds["truncated"]!.GetValue<bool>(), promotionIds["items"]!.GetValue<int>(), promotionIds["first"]!.AsArray().Count));
         var note = details["arguments_note"]!.GetValue<string>();
         Assert.Contains("Lists of more than 30 items are replaced by their first 20, with \"truncated\": true and the list's length and number of items: promotionIds.", note);
-        Assert.Contains("Agent approvals: Admin Shell > Configuration > AI agents (MCP) > Agent approvals", note);
+        Assert.Contains(McpAdminShellLinks.ApprovalsScreen, note);
         Assert.True(Text(result).IndexOf("\"arguments_note\"", StringComparison.Ordinal) < Text(result).IndexOf("\"arguments\"", StringComparison.Ordinal));
     }
 
@@ -1831,6 +1831,7 @@ public sealed class McpScopedEndpointTests : IAsyncLifetime
         services.AddScoped<McpCallToolFilter>();
         services.AddTransient<IMcpLinkResolver, McpLinkResolver>();
         services.AddTransient<McpAdminShellLinks>();
+        services.AddTransient<McpArgumentsShortener>();
         services.AddSingleton(CreateAdminUIAppService());
         services.AddSingleton(Mock.Of<IOpenIddictTokenManager>());
         services.AddSingleton(_settingsManager.Object);

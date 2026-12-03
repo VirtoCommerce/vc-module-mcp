@@ -28,7 +28,7 @@ public static class McpShortening
     // inside a character of two UTF-16 units, such as an emoji, leaves the whole character out.
     public static string ShortenText(string text, int maxLength)
     {
-        if (!(text?.Length > GetMaxWholeTextLength(maxLength)))
+        if (text == null || text.Length <= GetMaxWholeTextLength(maxLength))
         {
             return text;
         }
