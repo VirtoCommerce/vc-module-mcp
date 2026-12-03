@@ -287,7 +287,7 @@ public class McpArgumentsShortenerTests
         Assert.Null(note);
     }
 
-    // A solution's subclass sets its own limits, and the note names them.
+    // A subclass sets its own limits, and the note names them.
     [Fact]
     public void Shorten_Should_UseTheLimitsOfASubclass()
     {

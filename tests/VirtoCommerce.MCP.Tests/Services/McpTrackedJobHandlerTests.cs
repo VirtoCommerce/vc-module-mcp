@@ -234,6 +234,20 @@ public class McpTrackedJobHandlerTests
         Assert.Null(_savedResults.Last());
     }
 
+    // A result set to null is removed.
+    [Fact]
+    public async Task Execute_Should_RemoveTheResult_When_TheHandlerSetsNull()
+    {
+        // Arrange
+        var handler = CreateHandler();
+
+        // Act
+        await handler.Execute(CreatePayload(new CountPayload { Count = 1, SetResult = true, RemoveResult = true }), CreateContext(), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Null(_savedResults.Last());
+    }
+
     [Fact]
     public async Task Execute_Should_NotStartAJob_That_WasCanceledInTheQueue()
     {
@@ -355,6 +369,8 @@ public class McpTrackedJobHandlerTests
         public bool Cancel { get; set; }
 
         public bool SetResult { get; set; }
+
+        public bool RemoveResult { get; set; }
     }
 
     public class CountResult
@@ -377,6 +393,11 @@ public class McpTrackedJobHandlerTests
             if (payload.SetResult && context is IMcpJobResultContext results)
             {
                 await results.SetResultAsync(new CountResult { DoneCount = payload.Count, RefusedItems = [2] }, cancellationToken);
+            }
+
+            if (payload.RemoveResult && context is IMcpJobResultContext removed)
+            {
+                await removed.SetResultAsync(null, cancellationToken);
             }
 
             if (payload.Fail)

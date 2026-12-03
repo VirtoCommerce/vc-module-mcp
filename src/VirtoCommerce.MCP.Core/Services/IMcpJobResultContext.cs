@@ -6,6 +6,7 @@ namespace VirtoCommerce.MCP.Core.Services;
 // The result of an MCP job. The IJobExecutionContext that the handler of a tool's job gets also implements this
 // interface, so the handler can record what the job did, such as its counts and every item it refused, and
 // get_job_status returns it. A handler casts its context: if (context is IMcpJobResultContext results) ...
+// It records the result before it reports progress, as a progress save writes the result recorded so far.
 public interface IMcpJobResultContext
 {
     // Replaces the job's result with the object, serialized as tool answers are; null removes it. It is saved with the
