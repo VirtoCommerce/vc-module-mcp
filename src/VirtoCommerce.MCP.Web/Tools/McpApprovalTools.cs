@@ -216,11 +216,11 @@ public class McpApprovalTools(
         return !string.IsNullOrEmpty(userId) && string.Equals(change.RequestedByUserId, userId, StringComparison.OrdinalIgnoreCase);
     }
 
-    // The change as the approval tools answer it. Long arguments are shortened (McpArgumentsShortener), and the note
-    // before them says so.
+    // The change as the approval tools answer it. Long arguments are shortened (IMcpJsonShortener), and the note before
+    // them says so.
     private object ToDetails(RequestContext<CallToolRequestParams> requestContext, McpPendingChange change)
     {
-        var (arguments, argumentsNote) = requestContext.Services.GetRequiredService<IMcpArgumentsShortener>().Shorten(change.GetMaskedArguments());
+        var (arguments, argumentsNote) = requestContext.Services.GetRequiredService<IMcpJsonShortener>().ShortenArguments(change);
 
         return new
         {

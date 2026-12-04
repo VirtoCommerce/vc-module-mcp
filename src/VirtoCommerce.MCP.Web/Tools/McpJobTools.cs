@@ -31,13 +31,15 @@ public class McpJobTools(
 {
     [McpServerTool(Name = ModuleConstants.ToolNames.GetJobStatus, ReadOnly = true, Destructive = false, Idempotent = true)]
     [Description("Get the status and progress of a background job that a bulk tool started: Queued, Running, Succeeded, Failed or Canceled, " +
-        "how many items are processed, the last message and, when the job records one, its result, such as every item it refused. " +
+        "how many items are processed, the last message and, when the job records one, its result, such as the items it refused. " +
+        "A long result comes shortened, as result_note then says: a long list shows its first items, and a long text ends with \"...\". " +
         "Call it again later while the job is Queued or Running.")]
     public async Task<object> GetJobStatus(
         RequestContext<CallToolRequestParams> requestContext,
         [Description("Id of the job, returned by the bulk tool as job_id.")] string job_id)
     {
         var job = await GetVisibleJobAsync(requestContext.User, job_id);
+        var (result, resultNote) = requestContext.Services.GetRequiredService<IMcpJsonShortener>().ShortenResult(job);
 
         return new
         {
@@ -55,7 +57,8 @@ public class McpJobTools(
             finished_at = job.FinishedDate,
             pending_change_id = job.PendingChangeId,
             preview = McpToolResultJson.Parse(job.Preview),
-            result = McpToolResultJson.Parse(job.Result),
+            result_note = resultNote,
+            result,
         };
     }
 

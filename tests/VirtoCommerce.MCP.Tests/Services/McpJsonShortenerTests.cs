@@ -8,11 +8,11 @@ using Xunit;
 
 namespace VirtoCommerce.MCP.Tests.Services;
 
-// The arguments the approval tools show: whole up to 16 KB; over it, at any depth, a list of more than 30 items shows its
-// first 20 and a text of more than 55 characters its first 50 with "...", and a note says so. Lengths are counted as the
-// answer writes them.
+// The arguments the approval tools show and the job result get_job_status shows: whole up to 16 KB; over it, at any
+// depth, a list of more than 30 items shows its first 20 and a text of more than 55 characters its first 50 with "...",
+// and a note says so. Lengths are counted as the answer writes them.
 [Trait("Category", "Unit")]
-public class McpArgumentsShortenerTests
+public class McpJsonShortenerTests
 {
     private const string AgentApprovals = McpAdminShellLinks.ApprovalsScreen;
     private const string ListsSentence = "Lists of more than 30 items are replaced by their first 20, with \"truncated\": true and the list's length and number of items: ";
@@ -22,9 +22,9 @@ public class McpArgumentsShortenerTests
     private static readonly string _longComment = new('x', 20000);
 
     [Theory]
-    [InlineData(McpArgumentsShortener.MaxArgumentsLength, false)]
-    [InlineData(McpArgumentsShortener.MaxArgumentsLength + 1, true)]
-    public void Shorten_Should_ShowTheArgumentsWhole_When_TheyAreNoLongerThan16Kb(int length, bool shortened)
+    [InlineData(McpJsonShortener.MaxLength, false)]
+    [InlineData(McpJsonShortener.MaxLength + 1, true)]
+    public void ShortenArguments_Should_ShowTheArgumentsWhole_When_TheyAreNoLongerThan16Kb(int length, bool shortened)
     {
         // Arrange: a text parameter that makes the arguments exactly as long as asked
         var comment = new string('x', length - "{\"comment\":\"\"}".Length);
@@ -42,7 +42,7 @@ public class McpArgumentsShortenerTests
     // A list of more than 30 items is replaced by its length, its number of items and its first 20; the other parameters
     // stay as they are.
     [Fact]
-    public void Shorten_Should_TruncateALongList_ToItsFirst20Items()
+    public void ShortenArguments_Should_TruncateALongList_ToItsFirst20Items()
     {
         // Arrange
         var ids = GetPromotionIds(2000);
@@ -63,7 +63,7 @@ public class McpArgumentsShortenerTests
     [Theory]
     [InlineData(30, false)]
     [InlineData(31, true)]
-    public void Shorten_Should_KeepAListOfUpTo30Items(int count, bool truncated)
+    public void ShortenArguments_Should_KeepAListOfUpTo30Items(int count, bool truncated)
     {
         // Arrange: a long comment makes the arguments longer than 16 KB
         var notes = Enumerable.Range(1, count).Select(x => (JsonNode)new JsonObject { ["id"] = $"n{x}" }).ToArray();
@@ -81,7 +81,7 @@ public class McpArgumentsShortenerTests
     [Theory]
     [InlineData(55, false)]
     [InlineData(56, true)]
-    public void Shorten_Should_CutATextOfMoreThan55Characters(int length, bool cut)
+    public void ShortenArguments_Should_CutATextOfMoreThan55Characters(int length, bool cut)
     {
         // Arrange: quotes, whose escapes make their JSON twice as long as the text
         var quotes = new string('"', length);
@@ -98,7 +98,7 @@ public class McpArgumentsShortenerTests
     // Every item shown keeps its fields, whatever their length: a row with a long description shows its SKU, its name and
     // the start of the description.
     [Fact]
-    public void Shorten_Should_ShowEachRow_WithItsLongTextsCut()
+    public void ShortenArguments_Should_ShowEachRow_WithItsLongTextsCut()
     {
         // Arrange: 300 rows with a description of 2,500 characters each
         var description = string.Concat(Enumerable.Repeat("Waterproof shell. ", 140))[..2500];
@@ -123,7 +123,7 @@ public class McpArgumentsShortenerTests
     // Objects and lists inside a parameter are shortened the same way: an object keeps its fields, a long list inside an
     // item is truncated, and a short one keeps its items with their texts cut.
     [Fact]
-    public void Shorten_Should_ShortenTheContentsOfObjectsAndLists_AtAnyDepth()
+    public void ShortenArguments_Should_ShortenTheContentsOfObjectsAndLists_AtAnyDepth()
     {
         // Arrange
         var longText = new string('d', 100);
@@ -156,7 +156,7 @@ public class McpArgumentsShortenerTests
     // The note names each truncated list once, says that texts are cut when one is, gives the length of the whole
     // arguments, and says who sees them whole, and where.
     [Fact]
-    public void Shorten_Should_SayWhatWasShortened_TheFullLength_AndWhereTheArgumentsAreWhole()
+    public void ShortenArguments_Should_SayWhatWasShortened_TheFullLength_AndWhereTheArgumentsAreWhole()
     {
         // Arrange: lists inside the items of a long list, and a long text
         var rows = Enumerable.Range(1, 300).Select(x => (JsonNode)new JsonObject { ["images"] = ToList(GetPromotionIds(40)) }).ToArray();
@@ -174,7 +174,7 @@ public class McpArgumentsShortenerTests
 
     // A note says only what was shortened: lists without texts, or texts without lists.
     [Fact]
-    public void Shorten_Should_SayOnlyWhatWasShortened()
+    public void ShortenArguments_Should_SayOnlyWhatWasShortened()
     {
         // Arrange
         var listsOnly = new JsonObject { ["promotion_ids"] = ToList(GetPromotionIds(2000)) }.ToJsonString();
@@ -194,7 +194,7 @@ public class McpArgumentsShortenerTests
     // Arguments longer than 16 KB in which nothing can be cut come whole, without a note: here an object of 400 members
     // whose texts are 55 characters long.
     [Fact]
-    public void Shorten_Should_ShowTheArgumentsWhole_When_NothingInThemCanBeCut()
+    public void ShortenArguments_Should_ShowTheArgumentsWhole_When_NothingInThemCanBeCut()
     {
         // Arrange
         var arguments = new JsonObject { ["setup"] = new JsonObject(Enumerable.Range(1, 400).Select(x =>
@@ -204,7 +204,7 @@ public class McpArgumentsShortenerTests
         var (result, note) = Shorten(arguments);
 
         // Assert
-        Assert.True(arguments.Length > McpArgumentsShortener.MaxArgumentsLength);
+        Assert.True(arguments.Length > McpJsonShortener.MaxLength);
         Assert.Equal(arguments, result!.ToJsonString());
         Assert.Null(note);
     }
@@ -215,7 +215,7 @@ public class McpArgumentsShortenerTests
     [InlineData(60, 10, "Lists of more than 15 items are replaced by their first 10 (20 would show more than 16,384 characters), ")]
     [InlineData(200, 2, "Lists of more than 3 items are replaced by their first 2 (20 would show more than 16,384 characters), ")]
     [InlineData(1200, 1, "Lists of more than 1 items are replaced by their first 1 (20 would show more than 16,384 characters), ")]
-    public void Shorten_Should_ShowFewerItems_When_20AreLongerThan16Kb(int fields, int shown, string sentence)
+    public void ShortenArguments_Should_ShowFewerItems_When_20AreLongerThan16Kb(int fields, int shown, string sentence)
     {
         // Arrange: 300 rows of short fields
         var rows = Enumerable.Range(1, 300).Select(x => (JsonNode)new JsonObject(Enumerable.Range(1, fields).Select(y =>
@@ -232,7 +232,7 @@ public class McpArgumentsShortenerTests
 
     // So can a list of up to 30 items: it is cut too, then.
     [Fact]
-    public void Shorten_Should_CutAListOfUpTo30Items_When_ItIsLongerThan16Kb()
+    public void ShortenArguments_Should_CutAListOfUpTo30Items_When_ItIsLongerThan16Kb()
     {
         // Arrange: 25 rows of 60 fields, about 1,000 characters each
         var rows = Enumerable.Range(1, 25).Select(x => (JsonNode)new JsonObject(Enumerable.Range(1, 60).Select(y =>
@@ -244,12 +244,12 @@ public class McpArgumentsShortenerTests
 
         // Assert
         Assert.Equal(10, result["rows"]!["first"]!.AsArray().Count);
-        Assert.True(result.ToJsonString().Length <= McpArgumentsShortener.MaxArgumentsLength);
+        Assert.True(result.ToJsonString().Length <= McpJsonShortener.MaxLength);
     }
 
     // Masking comes first: a masked value in the items shown stays masked.
     [Fact]
-    public void Shorten_Should_KeepTheMaskedValuesOfTheItemsShown()
+    public void ShortenArguments_Should_KeepTheMaskedValuesOfTheItemsShown()
     {
         // Arrange
         var contacts = Enumerable.Range(1, 1000).Select(x => (JsonNode)new JsonObject { ["id"] = $"c{x}", ["email"] = $"user{x}@example.com" }).ToArray();
@@ -260,7 +260,7 @@ public class McpArgumentsShortenerTests
         };
 
         // Act
-        var (result, _) = Shorten(change.GetMaskedArguments());
+        var (result, _) = new McpJsonShortener().ShortenArguments(change);
 
         // Assert
         var first = result["contacts"]!["first"]!.AsArray();
@@ -272,7 +272,7 @@ public class McpArgumentsShortenerTests
     // The arguments are counted as the answer writes them, with letters as they are: 3,000 Cyrillic letters are 18,000
     // characters as \u escapes, but 3,011 in the answer.
     [Fact]
-    public void Shorten_Should_CountTheArguments_AsTheAnswerWritesThem()
+    public void ShortenArguments_Should_CountTheArguments_AsTheAnswerWritesThem()
     {
         // Arrange
         var name = new string('ж', 3000);
@@ -282,20 +282,20 @@ public class McpArgumentsShortenerTests
         var (result, note) = Shorten(arguments);
 
         // Assert
-        Assert.True(arguments.Length > McpArgumentsShortener.MaxArgumentsLength);
+        Assert.True(arguments.Length > McpJsonShortener.MaxLength);
         Assert.Equal(name, result["name"]!.GetValue<string>());
         Assert.Null(note);
     }
 
     // A subclass sets its own limits, and the note names them.
     [Fact]
-    public void Shorten_Should_UseTheLimitsOfASubclass()
+    public void ShortenArguments_Should_UseTheLimitsOfASubclass()
     {
         // Arrange
         var arguments = new JsonObject { ["ids"] = new JsonArray("a1", "a2", "a3", "a4", "a5", "a6", "a7"), ["comment"] = new string('c', 100) }.ToJsonString();
 
         // Act
-        var (result, note) = new SmallLimitsShortener().Shorten(arguments);
+        var (result, note) = new SmallLimitsShortener().ShortenArguments(new McpPendingChange { Arguments = arguments });
 
         // Assert: 7 ids are more than 4 and a half, and 100 letters more than 10 and a tenth
         Assert.Equal(["a1", "a2", "a3", "a4"], result["ids"]!["first"]!.AsArray().Select(x => x!.GetValue<string>()));
@@ -309,7 +309,7 @@ public class McpArgumentsShortenerTests
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    public void Shorten_Should_ShowNothing_When_ThereAreNoArguments(string arguments)
+    public void ShortenArguments_Should_ShowNothing_When_ThereAreNoArguments(string arguments)
     {
         // Act
         var (result, note) = Shorten(arguments);
@@ -319,9 +319,79 @@ public class McpArgumentsShortenerTests
         Assert.Null(note);
     }
 
+    // A job's result is shown whole up to 16 KB too, and shortened over it.
+    [Theory]
+    [InlineData(McpJsonShortener.MaxLength, false)]
+    [InlineData(McpJsonShortener.MaxLength + 1, true)]
+    public void ShortenResult_Should_ShowTheResultWhole_When_ItIsNoLongerThan16Kb(int length, bool shortened)
+    {
+        // Arrange: a message that makes the result exactly as long as asked
+        var message = new string('m', length - "{\"message\":\"\"}".Length);
+        var job = new McpJob { Result = $"{{\"message\":\"{message}\"}}" };
+
+        // Act
+        var (result, note) = new McpJsonShortener().ShortenResult(job);
+
+        // Assert
+        Assert.Equal(length, job.Result.Length);
+        Assert.Equal(shortened, note != null);
+        Assert.Equal(shortened ? $"{message[..50]}..." : message, result["message"]!.GetValue<string>());
+    }
+
+    // The result of a bulk job that refused 2,000 rows: its counts stay, the refused rows show the first 20 of them, and the
+    // note says so, by the rules of the arguments, with nothing about where the result is whole: no tool or screen shows it.
+    [Fact]
+    public void ShortenResult_Should_TruncateTheLongListsOfTheResult_AndSayWhatWasShortened()
+    {
+        // Arrange
+        var refused = Enumerable.Range(1, 2000).Select(x => (JsonNode)new JsonObject
+        {
+            ["row"] = x,
+            ["sku"] = $"SKU-{x:0000}",
+            ["reason"] = "The category Outdoor Jackets was not found.",
+        }).ToArray();
+        var job = new McpJob { Result = new JsonObject { ["row_count"] = 2500, ["created"] = 500, ["refused"] = new JsonArray(refused) }.ToJsonString() };
+
+        // Act
+        var (result, note) = new McpJsonShortener().ShortenResult(job);
+
+        // Assert
+        Assert.Equal((2500, 500), (result["row_count"]!.GetValue<int>(), result["created"]!.GetValue<int>()));
+        Assert.Equal((2000, 20, "SKU-0001"), (result["refused"]!["items"]!.GetValue<int>(), result["refused"]!["first"]!.AsArray().Count,
+            result["refused"]!["first"]![0]!["sku"]!.GetValue<string>()));
+        Assert.Equal(string.Create(CultureInfo.InvariantCulture,
+            $"The result is {job.Result.Length:N0} characters, more than the 16,384 shown whole, so it is shortened. {ListsSentence}refused."), note);
+    }
+
+    // A result that is a list is shortened as a list, and the note names it as the answer does: result.
+    [Fact]
+    public void ShortenResult_Should_NameAListAtTheTop_AsTheResult()
+    {
+        // Arrange
+        var job = new McpJob { Result = ToList(GetPromotionIds(2000)).ToJsonString() };
+
+        // Act
+        var (result, note) = new McpJsonShortener().ShortenResult(job);
+
+        // Assert
+        Assert.Equal((2000, 20), (result["items"]!.GetValue<int>(), result["first"]!.AsArray().Count));
+        Assert.EndsWith($"{ListsSentence}result.", note);
+    }
+
+    [Fact]
+    public void ShortenResult_Should_ShowNothing_When_TheJobRecordedNoResult()
+    {
+        // Act
+        var (result, note) = new McpJsonShortener().ShortenResult(new McpJob());
+
+        // Assert
+        Assert.Null(result);
+        Assert.Null(note);
+    }
+
     private static (JsonNode Arguments, string Note) Shorten(string arguments)
     {
-        return new McpArgumentsShortener().Shorten(arguments);
+        return new McpJsonShortener().ShortenArguments(new McpPendingChange { Arguments = arguments });
     }
 
     private static string[] GetPromotionIds(int count)
@@ -334,10 +404,10 @@ public class McpArgumentsShortenerTests
         return new JsonArray(values.Select(x => (JsonNode)x).ToArray());
     }
 
-    // A solution's limits: arguments of up to 120 characters whole, a list of up to 6 items, a text of up to 11 characters.
-    private sealed class SmallLimitsShortener : McpArgumentsShortener
+    // A solution's limits: JSON of up to 120 characters whole, a list of up to 6 items, a text of up to 11 characters.
+    private sealed class SmallLimitsShortener : McpJsonShortener
     {
-        protected override int ArgumentsLimit => 120;
+        protected override int Limit => 120;
 
         protected override int MaxListItems => 4;
 

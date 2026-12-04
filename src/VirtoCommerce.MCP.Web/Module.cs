@@ -130,7 +130,7 @@ public class Module : IModule, IHasConfiguration
         serviceCollection.AddTransient<McpAgentTokenClassifier>();
         serviceCollection.AddTransient<McpSettingsService>();
         serviceCollection.AddTransient<McpAdminShellLinks>();
-        serviceCollection.AddTransient<IMcpArgumentsShortener, McpArgumentsShortener>();
+        serviceCollection.AddTransient<IMcpJsonShortener, McpJsonShortener>();
         serviceCollection.AddMcpSettingRules();
         serviceCollection.AddScoped<McpCallToolFilter>();
         serviceCollection.AddHttpContextAccessor();

@@ -418,7 +418,7 @@ Changes are reviewed in the back office or with the first four tools below, pres
 | `get_pending_change` | Arguments, dry-run preview, reviewer and result of one change; arguments longer than 16 KB come back shortened, as `arguments_note` says ([Approval](#approval)) | approvers: any change; others: their own |
 | `approve_pending_change` | Approves the change and runs the tool with the stored arguments, as the approver, after the requester's dry run passes; its confirmation in the chat shows the tool, the requester and the masked arguments of the change; with a client that cannot ask, it is refused and the change is approved in the back office | approvers only |
 | `reject_pending_change` | Rejects the change; the requester uses it to withdraw their own change | approvers: any change; others: their own |
-| `get_job_status` | Status and progress of a background job started by a bulk tool, and the job's result when its handler recorded one ([Bulk tools and jobs](#bulk-tools-and-jobs)) | the user who started it, the requester of the change that started it, approvers |
+| `get_job_status` | Status and progress of a background job started by a bulk tool, and the job's result when its handler recorded one; a result longer than 16 KB comes back shortened, as `result_note` says ([Bulk tools and jobs](#bulk-tools-and-jobs)) | the user who started it, the requester of the change that started it, approvers |
 | `cancel_job` | Cancels a queued or running background job | as `get_job_status` |
 
 ### Settings tools
@@ -667,7 +667,7 @@ return await jobDispatcher.EnqueueAsync<GenerateCouponsJob>(requestContext, payl
 
 - The handler is an ordinary `IBackgroundJobHandler<TPayload>`, registered with `AddBackgroundJob`. Its progress reports become the progress of the job, shown in the admin UI and returned by `get_job_status`.
 - The result is an `McpJobHandle`: `job_id`, `status`, `title`, `total_count`, `message` and the preview. The job keeps the preview as tool answers are written (`McpSerialization.Options`, snake_case names), and `get_job_status` returns it beside the job's result, written the same way. A queued job is canceled at once by `cancel_job`; a running one stops when the job engine supports cancellation. A queued job of a tool switched off with `MCP.Tools.Disabled`, or whose user or the requester of its change no longer exists or is locked, does not start.
-- The handler records what the job did, such as its counts and every item it refused, as the job's result: the job context it is given implements `IMcpJobResultContext`, and `await context.SetMcpJobResultAsync(result, cancellationToken);` (`McpJobExecutionContextExtensions`) records it; in the context of a job that runs without the MCP module's tracking it does nothing. The result is serialized as tool answers are (`McpSerialization.Options`) and saved with the job's next progress save and with its final save, so a failed or canceled job keeps the partial result. `get_job_status` returns it. It has no length limit: a handler keeps it to what the request named. A handler records the result before it reports progress, as a progress save writes the result recorded so far.
+- The handler records what the job did, such as its counts and every item it refused, as the job's result: the job context it is given implements `IMcpJobResultContext`, and `await context.SetMcpJobResultAsync(result, cancellationToken);` (`McpJobExecutionContextExtensions`) records it; in the context of a job that runs without the MCP module's tracking it does nothing. The result is serialized as tool answers are (`McpSerialization.Options`) and saved with the job's next progress save and with its final save, so a failed or canceled job keeps the partial result. The job keeps the result whole, with no length limit. `get_job_status` returns it whole when it takes at most 16 KB (16,384 characters), and a longer one shortened, by the rules and the code that shorten the arguments of a pending change ([Approval](#approval)): a list of more than 30 items shows its first 20, with `"truncated": true`, its length and its number of items, and a text of more than 55 characters shows its first 50 and ends with `...`. `result_note`, before `result`, gives the length of the whole result and names what was shortened. No tool or screen shows a longer result whole, and `get_job_status` takes no paging, so a handler keeps the result to what the request named and gives counts beside its lists: numbers are never shortened. A handler records the result before it reports progress, as a progress save writes the result recorded so far.
 - A job is visible to the user who ran the tool and, when an approved change started it, to the user who requested the change; approvers of a scope see every job of that scope.
 
 ### Sensitive arguments
@@ -777,7 +777,7 @@ A module outside this repository references `VirtoCommerce.MCP.Core` only, so th
 - `IMcpApprovalService` implements the pending change lifecycle; `McpApprovalService` has virtual methods for the self-approval and expiration rules, and `CanReviewAsync` for which changes an approver may review.
 - `IMcpCleanupService` decides what the cleanup deletes.
 
-The classes of `VirtoCommerce.MCP.Web` (`McpCallToolFilter`, `McpPendingChangeExecutor`, `McpPendingChangeReviewService`, `McpAuditWriter`, `McpToolAuthorizationService`, `McpArgumentsShortener`) are not in a package; their virtual methods are for this repository's own modules and tests. A solution replaces how the approval tools shorten arguments through `IMcpArgumentsShortener` (MCP.Core).
+The classes of `VirtoCommerce.MCP.Web` (`McpCallToolFilter`, `McpPendingChangeExecutor`, `McpPendingChangeReviewService`, `McpAuditWriter`, `McpToolAuthorizationService`, `McpJsonShortener`) are not in a package; their virtual methods are for this repository's own modules and tests. A solution replaces how the approval tools shorten arguments, and `get_job_status` a job's result, through `IMcpJsonShortener` (MCP.Core).
 
 ## Components
 
@@ -804,6 +804,7 @@ The classes of `VirtoCommerce.MCP.Web` (`McpCallToolFilter`, `McpPendingChangeEx
 | `McpPendingChangeReviewService` | | Back-office review with the same rules as the review tools |
 | `McpAuditWriter` | | Audit entries with masked arguments |
 | `McpJobDispatcher` | `IMcpJobDispatcher` | Background jobs of bulk tools and their tracking |
+| `McpJsonShortener` | `IMcpJsonShortener` | Long JSON in the answers, shortened with a note: the arguments of a pending change in the approval tools, a job's result in `get_job_status` |
 | `McpToolAuthorizationService` | | `[Authorize]`, `[McpPermission]` and approver checks |
 | `McpToolAvailabilityService` | `IMcpToolAvailabilityService` | Tool switches (`MCP.Tools.Disabled`) |
 | `McpTokenValidator` | `IMcpTokenValidator` | The rules an MCP access token must meet |

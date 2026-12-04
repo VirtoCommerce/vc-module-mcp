@@ -1515,7 +1515,45 @@ public sealed class McpScopedEndpointTests : IAsyncLifetime
 
         // Assert
         Assert.Contains("\"result\":{\"created\":2,\"refused\":[{\"row\":3}]}", Text(withResult));
+        Assert.DoesNotContain("\"result_note\"", Text(withResult));
         Assert.DoesNotContain("\"result\"", Text(withoutResult));
+    }
+
+    // A result longer than 16 KB comes back shortened as the approval tools shorten arguments, with result_note before it.
+    [Fact]
+    public async Task GetJobStatus_Should_ShortenALongResult_With_ANoteBeforeIt()
+    {
+        // Arrange: a job that refused 2,000 rows
+        AddJob("job-1", McpScopes.Admin, "user-1");
+        var refused = string.Join(",", Enumerable.Range(1, 2000).Select(x => $"{{\"row\":{x},\"sku\":\"SKU-{x:0000}\"}}"));
+        var stored = $"{{\"created\":3,\"refused\":[{refused}]}}";
+        _jobs["job-1"].Result = stored;
+
+        // Act
+        var result = await CallAsync(Token(), ToolsCall(ModuleConstants.ToolNames.GetJobStatus, new { job_id = "job-1" }));
+
+        // Assert
+        Assert.False(IsError(result), Text(result));
+        var status = JsonNode.Parse(Text(result))!;
+        Assert.Equal((3, 2000, 20), (status["result"]!["created"]!.GetValue<int>(), status["result"]!["refused"]!["items"]!.GetValue<int>(),
+            status["result"]!["refused"]!["first"]!.AsArray().Count));
+        Assert.Contains("Lists of more than 30 items are replaced by their first 20, with \"truncated\": true and the list's length and number of items: refused.",
+            status["result_note"]!.GetValue<string>());
+        Assert.True(Text(result).IndexOf("\"result_note\"", StringComparison.Ordinal) < Text(result).IndexOf("\"result\"", StringComparison.Ordinal));
+        Assert.Equal(stored, _jobs["job-1"].Result);
+    }
+
+    // The agent learns from the tool's description that a long result comes shortened.
+    [Fact]
+    public async Task ToolsList_Should_TellTheAgent_ThatALongJobResultComesShortened()
+    {
+        // Act
+        var result = await CallAsync(Token(), ToolsList());
+
+        // Assert
+        var description = result["result"]!["tools"]!.AsArray()
+            .Single(x => x!["name"]!.GetValue<string>() == ModuleConstants.ToolNames.GetJobStatus)!["description"]!.GetValue<string>();
+        Assert.Contains("A long result comes shortened, as result_note then says: a long list shows its first items, and a long text ends with \"...\".", description);
     }
 
     [Theory]
@@ -1831,7 +1869,7 @@ public sealed class McpScopedEndpointTests : IAsyncLifetime
         services.AddScoped<McpCallToolFilter>();
         services.AddTransient<IMcpLinkResolver, McpLinkResolver>();
         services.AddTransient<McpAdminShellLinks>();
-        services.AddTransient<IMcpArgumentsShortener, McpArgumentsShortener>();
+        services.AddTransient<IMcpJsonShortener, McpJsonShortener>();
         services.AddSingleton(CreateAdminUIAppService());
         services.AddSingleton(Mock.Of<IOpenIddictTokenManager>());
         services.AddSingleton(_settingsManager.Object);
