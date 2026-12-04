@@ -97,18 +97,13 @@
           :width="120"
         >
           <template #body="{ data }">
-            <div
-              class="mcp-tools__switch"
-              @click.stop
-            >
-              <VcSwitch
-                :model-value="data.isEnabled"
-                :disabled="saving || data.disabledBy === 'Scope'"
-                :tooltip="data.disabledBy === 'Scope' ? $t('MCP.TOOLS.OFF_BY_SCOPE') : undefined"
-                :aria-label="data.name"
-                @update:model-value="(on?: boolean) => switchTool(data, !!on)"
-              />
-            </div>
+            <VcSwitch
+              :model-value="data.isEnabled"
+              :disabled="saving || data.disabledBy === 'Scope'"
+              :tooltip="data.disabledBy === 'Scope' ? $t('MCP.TOOLS.OFF_BY_SCOPE') : undefined"
+              :aria-label="data.name"
+              @update:model-value="(on?: boolean) => switchTool(data, !!on)"
+            />
           </template>
         </VcColumn>
       </VcDataTable>

@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <module>
   <id>VirtoCommerce.MCP</id>
-  <version>3.1005.0</version>
+  <version>3.1006.0</version>
   <version-tag></version-tag>
 
-  <platformVersion>3.1101.0</platformVersion>
+  <platformVersion>3.1107.0</platformVersion>
   <dependencies>
     <dependency id="VirtoCommerce.AdminAngularJs" version="3.1098.0" optional="true" />
-    <dependency id="VirtoCommerce.AdminShell" version="3.1101.0" optional="true" />
+    <dependency id="VirtoCommerce.AdminShell" version="3.1104.0" optional="true" />
   </dependencies>
 
   <title>Model Context Protocol</title>

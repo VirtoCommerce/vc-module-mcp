@@ -83,7 +83,7 @@
             outline
             icon="lucide-unplug"
             :disabled="disconnecting"
-            @click.stop="disconnect(data)"
+            @click="disconnect(data)"
           >
             {{ $t("MCP.AGENTS.DISCONNECT") }}
           </VcButton>
