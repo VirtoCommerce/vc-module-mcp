@@ -38,6 +38,9 @@ public class McpJob : AuditableEntity, ICloneable
     // JSON preview of the first affected items, as the tool returned it when it started the job.
     public string Preview { get; set; }
 
+    // JSON its handler records through IMcpJobResultContext, such as the counts and the items the job refused.
+    public string Result { get; set; }
+
     public DateTime? StartedDate { get; set; }
 
     public DateTime? FinishedDate { get; set; }

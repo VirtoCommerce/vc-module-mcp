@@ -303,7 +303,7 @@ public class McpPendingChangeReviewServiceTests : McpTestsBase
 
     private ServiceProvider Services(McpServerTool tool)
     {
-        var requesterFactory = new Mock<McpUserPrincipalFactory>(null, null);
+        var requesterFactory = new Mock<IMcpUserPrincipalFactory>();
         requesterFactory.Setup(x => x.CreateAsync(RequesterId)).ReturnsAsync(User(RequesterId));
 
         return new ServiceCollection()

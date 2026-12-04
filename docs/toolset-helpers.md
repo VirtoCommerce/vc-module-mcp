@@ -5,7 +5,7 @@ Building blocks for the tools of a module, in `VirtoCommerce.MCP.Core`, and a te
 | Need | Use | Package |
 | --- | --- | --- |
 | A list tool that never cuts its answer off silently | [`McpPage<T>`, `GetPagingAsync`](#paging) | `VirtoCommerce.MCP.Core` |
-| Analysis results that read the same in every module | [`McpFinding`](#findings) | `VirtoCommerce.MCP.Core` |
+| Analysis results that read the same in every module, and a module's rows of them | [`McpFinding`, `CopyAs`, `GetFix`](#findings) | `VirtoCommerce.MCP.Core` |
 | A link to the screen for what the tools do not cover | [`IMcpLinkResolver`, `WithLink`](#links-to-screens) | `VirtoCommerce.MCP.Core` |
 | "The last 24 hours", "since Monday" | [`McpTimeWindow`](#time-windows) | `VirtoCommerce.MCP.Core` |
 | A setup that other modules plug parts into, such as a store's | [`McpSetupPartPlan`, `McpSetupChoice` and the others](#setups-that-modules-plug-into) | `VirtoCommerce.MCP.Core` |
@@ -92,6 +92,16 @@ return new { findings = findings.OrderBySeverity(), highest = findings.GetHighes
 ```
 
 `OrderBySeverity` puts critical first and keeps the order within a severity; `CountBySeverity` counts one severity. A property left null, such as `why` or `screen`, is left out of the answer.
+
+A module whose rows say more than a finding, such as whether it blocks the sale, derives its row from `McpFinding` and makes it from the finding: `CopyAs<TRow>()` copies every field of the finding into a row created through `AbstractTypeFactory`, so a solution's row type is the one created, and `GetFix(toolFix, screenLink)` writes the row's fix: the finding's own fix, then the sentence that names the tool that fixes it, left out when only a person can fix the finding (`manual_only`), then the screen with its link. Which tool, and the fields the row adds, are the module's:
+
+```csharp
+// The finding: Fix = "Raise the budget, or pause the promotion.", Screen = "Marketing > Promotions"
+var row = finding.CopyAs<PromotionFinding>();
+row.StoreId = promotion.StoreId;
+row.Fix = finding.GetFix("Tool: pause_promotion.", backOfficeLink);
+// Raise the budget, or pause the promotion. Tool: pause_promotion. Back office: Marketing > Promotions (https://admin.example.com/#!/workspace/marketing).
+```
 
 ## Links to screens
 

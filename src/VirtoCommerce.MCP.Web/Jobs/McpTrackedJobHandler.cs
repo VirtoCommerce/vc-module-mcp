@@ -9,10 +9,10 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
+using VirtoCommerce.MCP.Core;
 using VirtoCommerce.MCP.Core.Diagnostics;
 using VirtoCommerce.MCP.Core.Models;
 using VirtoCommerce.MCP.Core.Services;
-using VirtoCommerce.MCP.Web.Services;
 using VirtoCommerce.Platform.Core.Common;
 using VirtoCommerce.Platform.Core.Jobs;
 
@@ -122,7 +122,7 @@ public class McpTrackedJobHandler(
     protected virtual async Task<IList<ClaimsPrincipal>> GetUsersAsync(McpJob job)
     {
         var userIds = new[] { job.UserId, job.RequestedByUserId }.Where(x => !string.IsNullOrEmpty(x)).Distinct().ToList();
-        var principalFactory = serviceProvider.GetService<McpUserPrincipalFactory>();
+        var principalFactory = serviceProvider.GetService<IMcpUserPrincipalFactory>();
         if (userIds.Count == 0 || principalFactory == null)
         {
             return [];
@@ -181,7 +181,7 @@ public class McpTrackedJobHandler(
         McpJob job,
         IMcpJobService jobService,
         TimeProvider timeProvider)
-        : IJobExecutionContext, IJobProgress
+        : IJobExecutionContext, IJobProgress, IMcpJobResultContext
     {
         private static readonly TimeSpan _saveInterval = TimeSpan.FromSeconds(2);
 
@@ -209,6 +209,14 @@ public class McpTrackedJobHandler(
                 _lastSave = now;
                 await FlushAsync();
             }
+        }
+
+        // Saved with the next progress save and when the job ends: the job's final save writes it in every outcome.
+        public Task SetResultAsync(object result, CancellationToken cancellationToken = default)
+        {
+            job.Result = result == null ? null : System.Text.Json.JsonSerializer.Serialize(result, McpSerialization.Options);
+
+            return Task.CompletedTask;
         }
 
         public async Task FlushAsync()

@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -10,7 +11,6 @@ using VirtoCommerce.MCP.Core.Models;
 using VirtoCommerce.MCP.Data.Models;
 using VirtoCommerce.MCP.Data.Services;
 using VirtoCommerce.Platform.Caching;
-using VirtoCommerce.Platform.Core.Caching;
 using VirtoCommerce.Platform.Core.Common;
 using VirtoCommerce.Platform.Core.Events;
 using Xunit;
@@ -66,6 +66,26 @@ public class McpJobServiceTests : McpTestsBase
         // Assert
         Assert.False(changed);
         _eventPublisher.Verify(x => x.Publish(It.IsAny<McpJobChangedEvent>(), default), Times.Never);
+    }
+
+    // A job is saved again with its progress and its end: the result its handler set goes with it.
+    [Fact]
+    public async Task SaveChangesAsync_Should_SaveTheResult_Of_AJobSavedAgain()
+    {
+        // Arrange
+        await SeedAsync(Job(McpJobStatus.Running));
+        var job = await _service.GetByIdAsync(JobId);
+        job.Status = McpJobStatus.Succeeded;
+        job.Result = "{\"created\":2,\"refused\":[{\"row\":3,\"reason\":\"No such category.\"}]}";
+
+        // Act
+        await _service.SaveChangesAsync([job]);
+
+        // Assert
+        await using var dbContext = CreateDbContext();
+        var saved = await dbContext.Set<McpJobEntity>().AsNoTracking().SingleAsync(x => x.Id == JobId, TestContext.Current.CancellationToken);
+        Assert.Equal(job.Result, saved.Result);
+        Assert.Equal(job.Result, saved.ToModel(new McpJob()).Result);
     }
 
     private static bool IsStatusChange(GenericChangedEntryEvent<McpJob> e, string oldStatus, string newStatus)

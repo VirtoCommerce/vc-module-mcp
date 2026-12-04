@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Serialization;
+using VirtoCommerce.MCP.Core.Extensions;
+using VirtoCommerce.Platform.Core.Common;
 
 namespace VirtoCommerce.MCP.Core.Models;
 
@@ -45,6 +47,49 @@ public class McpFinding
     public string ObjectId { get; set; }
 
     public string ObjectName { get; set; }
+
+    public TFinding CopyAs<TFinding>()
+        where TFinding : McpFinding
+    {
+        var copy = AbstractTypeFactory<TFinding>.TryCreateInstance();
+        copy.Id = Id;
+        copy.Severity = Severity;
+        copy.Title = Title;
+        copy.Why = Why;
+        copy.Evidence = Evidence;
+        copy.Fix = Fix;
+        copy.Screen = Screen;
+        copy.ManualOnly = ManualOnly;
+        copy.Category = Category;
+        copy.ObjectType = ObjectType;
+        copy.ObjectId = ObjectId;
+        copy.ObjectName = ObjectName;
+
+        return copy;
+    }
+
+    // toolFix: a whole sentence, such as "Tool: pause_promotion.", or null when no tool fixes the finding.
+    public string GetFix(string toolFix, string screenLink)
+    {
+        var fix = new List<string>();
+
+        if (!string.IsNullOrEmpty(Fix))
+        {
+            fix.Add(Fix);
+        }
+
+        if (!ManualOnly && !string.IsNullOrEmpty(toolFix))
+        {
+            fix.Add(toolFix);
+        }
+
+        if (!string.IsNullOrEmpty(Screen))
+        {
+            fix.Add($"Back office: {Screen.WithLink(screenLink)}.");
+        }
+
+        return string.Join(" ", fix);
+    }
 }
 
 public static class McpFindingSeverities

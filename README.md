@@ -423,6 +423,7 @@ The MCP endpoints check that a token was issued for them. The platform accepts t
 - The requester's dry run sees the requester as `RequestContext.User` only; `HttpContext.User` and the platform services that read the current user still see the approver. A tool's dry run should take the user from its request context.
 - The dry run runs again at approval, so a dry run must not have side effects (counters, lookups that write).
 - The approver sees the preview of the dry run made when the change was submitted, but an approval does not apply that preview: the tool runs with the request's arguments on the data as they are at approval. When the data changed while the change waited, the approval is either refused, because the requester's dry run now fails (the change stays pending: reject it, or ask the requester to submit it again), or it applies what the preview did not show: an argument that holds a complete list, for example, removes an entry added in the meantime. The result recorded with the change shows what the tool did, in **Agent approvals** and in `get_pending_change`. So approve a change soon, and reject one whose object changed since it was submitted, so that the requester submits it again.
+- `get_pending_change`, `approve_pending_change` and `reject_pending_change` answer with the arguments whole when they take at most 16 KB (16,384 characters). Longer arguments come back shortened, at any depth and as `McpShorteningExtensions` shortens data ([Previews](#previews)): a list of more than 30 items is replaced by `{ "truncated": true, "length": <its characters>, "items": <its number of items>, "first": [<its first 20 items>] }`, and a text of more than 55 characters shows its first 50 and ends with `...`. Objects and shorter lists stay, their contents shortened the same way. When items with many fields still make the arguments shown longer than 16 KB, the lists show half as many items, and half again, down to 1. Only the lists and the texts are bounded: an object is never cut, so a wide object, or one wide item, can still make the arguments shown longer than 16 KB. The preview and the result beside the arguments are not shortened: the tool that made them keeps them short. `arguments_note`, before `arguments`, gives the length of the whole arguments, names the truncated lists (`rows`, `rows[].images`) and says when texts were cut. The stored arguments stay whole, and the note ends with where, by the change's status: the approved run uses them (pending), the approved run used them (approved, applied or failed), or the stored arguments are kept whole (rejected or expired). To an approver who may review the change it adds that they see them whole in **Agent approvals**; to any other user, such as a requester without the approval permission, it does not name the screen, which they cannot open. `approve_pending_change` tells the agent to say so to the user before the user asks to approve.
 - A change expires after `MCP.Approval.PendingChangeLifetimeHours` (72 by default) and can no longer be approved.
 - A change is executed at most once, even if two approvers, or two replicas, approve it at the same time.
 - A call with `dryRun: true` changes nothing, so it runs right away instead of being submitted.
@@ -434,10 +435,10 @@ Changes are reviewed in the back office or with the first four tools below, pres
 | Tool | Purpose | Who |
 | --- | --- | --- |
 | `list_pending_changes` | Compact list of submitted changes, by status | approvers: all changes; others: their own |
-| `get_pending_change` | Arguments, dry-run preview, reviewer and result of one change | approvers: any change; others: their own |
-| `approve_pending_change` | Approves the change and runs the tool with the stored arguments, as the approver, after the requester's dry run passes; its confirmation in the chat shows the tool, the requester and the masked arguments of the change; with a client that cannot ask, it is refused and the change is approved in the back office | approvers only |
+| `get_pending_change` | Arguments, dry-run preview, reviewer and result of one change; arguments longer than 16 KB come back shortened, as `arguments_note` says ([Approval](#approval)) | approvers: any change; others: their own |
+| `approve_pending_change` | Approves the change and runs the tool with the stored arguments, as the approver, after the requester's dry run passes; its confirmation in the chat shows the tool, the requester and the first 10 masked arguments of the change, then how many others it has ([Confirmation in the chat](#confirmation-in-the-chat)); with a client that cannot ask, it is refused and the change is approved in the back office | approvers only |
 | `reject_pending_change` | Rejects the change; the requester uses it to withdraw their own change | approvers: any change; others: their own |
-| `get_job_status` | Status and progress of a background job started by a bulk tool | the user who started it, the requester of the change that started it, approvers |
+| `get_job_status` | Status and progress of a background job started by a bulk tool, and the job's result when its handler recorded one; a result longer than 16 KB comes back shortened, as `result_note` says ([Bulk tools and jobs](#bulk-tools-and-jobs)) | the user who started it, the requester of the change that started it, approvers |
 | `cancel_job` | Cancels a queued or running background job | as `get_job_status` |
 
 ### Settings tools
@@ -507,6 +508,7 @@ serviceCollection.AddMcpTools<PromotionTools>();
 
 - `AddMcpPrompts<T>()` and `AddMcpResources<T>()` register prompts and resources the same way. A static class is registered with `AddMcpTools([typeof(MyTools)])`. `AddMcpCapabilities<TAssemblyMarker>()` registers every tool, prompt and resource class of the assembly of `TAssemblyMarker`, an empty class of the module's MCP project (`McpAssemblyMarker` by convention).
 - Every tool, prompt and resource is serialized with `McpSerialization.Options`, the same for all modules: the MCP SDK's defaults with snake_case names, so an agent sees one convention in every tool. Characters are written as they are (`>`, `&`, `Müller`), not as `\u` escapes, because the agent reads the JSON as text. A module does not pass options of its own, and the options are read-only.
+- A tool reads an object an agent sends, such as a section or a row, with `McpSerialization.StrictOptions`: the same names, and a field the object does not have is refused instead of ignored, so a misspelled field never changes nothing silently. `McpSerialization.TryGetUnmappedMember(exception, out var name)` tells that refusal from a value of the wrong kind and gives the refused field's name (`colour`), for the tool's own message.
 - A primitive without `[McpScope]` is not exposed on any registered scope. Names must be unique within a scope; a duplicate is reported as an error in the log at startup.
 - `[Authorize]` hides the tool from `tools/list` and refuses `tools/call` for users without the permission, before the tool runs.
 - In a scope that requires a signed-in user, every tool must say who may use it: `[Authorize]`, `[McpPermission]`, `[AllowAnonymous]`, or `[McpAnyUser]` for a tool every signed-in user may call because it checks access to its data itself. A tool that says none of them is not served in that scope, and a warning at startup names it, so a forgotten permission hides the tool instead of opening it to every user. Prompts and resources are not covered by this rule; protect them with `[Authorize]` or `[McpPermission]` when they return data. A prompt or resource whose `[McpPermission]` the user does not have is neither listed nor readable; prompts and resources are not audited and have no switch.
@@ -589,6 +591,7 @@ public object SearchPromotions(RequestContext<CallToolRequestParams> context, st
 ```
 
 - `GetMcpPermissionGrant` reads the scopes as type and value, so the tool does not depend on the scope classes of the module that defines them. A scoped claim that cannot be read grants no scope, never the global permission.
+- `user.IsGranted(permission, scopeType, scopeValue)` checks one value, such as a store: the permission granted globally or for that value. Without a scope type, for a permission whose module cannot limit it, only a global grant counts.
 - `McpForbiddenException` returns the message to the agent as the tool's error, and the call is audited as `Forbidden`.
 - `[McpPermission]` and `[Authorize]` can be combined; the user needs both.
 - `[McpPermission]` only says that the permission is granted somewhere. A tool must narrow the data itself, for every argument that names a store or a seller and for every object it loads by id, as the marketing sample's `MarketingAccess` and `ContentTools` do. A tool that skips it lets a user limited to one store work on all of them.
@@ -598,7 +601,7 @@ public object SearchPromotions(RequestContext<CallToolRequestParams> context, st
 
 ### Design a toolset
 
-Give each role a toolset with five layers, in roughly this ratio. [Build an MCP toolset for a role](docs/role-toolsets.md) is the whole method: the role brief, the tools, the safeguards, the role's permissions, an example routine and tests. [Helpers and tests for MCP toolsets](docs/toolset-helpers.md) has the building blocks: pages, findings, links to screens, time windows, the shapes of a setup that modules plug into, settings described as the back office does without secrets, and a test package that calls tools as a user and checks the conventions.
+Give each role a toolset with five layers, in roughly this ratio. [Build an MCP toolset for a role](docs/role-toolsets.md) is the whole method: the role brief, the tools, the safeguards, the role's permissions, an example routine and tests. [Helpers and tests for MCP toolsets](docs/toolset-helpers.md) has the building blocks: pages, findings and the rows a module makes of them (`CopyAs`, `GetFix`), links to screens, time windows, the shapes of a setup that modules plug into, settings described as the back office does without secrets, and a test package that calls tools as a user and checks the conventions.
 
 | Layer | Count | What it is | The module helps with |
 | --- | --- | --- | --- |
@@ -617,6 +620,15 @@ var preview = new McpChangePreview { Action = "extend", ObjectType = "promotion"
     .AddChange("end", promotion.EndDate, newEndDate)
     .AddWarning("Estimated extra discount cost: about 30,000 USD.");
 ```
+
+A preview of many objects gives counts and examples rather than every object, and shortens its data as `McpShorteningExtensions` (namespace `VirtoCommerce.MCP.Core.Extensions`) does, the same in every module:
+
+- `ShortenText` cuts a text of more than 55 characters to its first 50 and `...`; a text only a little longer than 50 stays whole.
+- `ShortenList` shows the first 20 items of a list of more than 30, and every item of a shorter one.
+- `JoinShortened` separates the items `ShortenList` shows with commas and says how many it leaves out: `Red, Green and 12 more`, `... and 1,997 more`.
+- `PickExamples` picks the examples of a list: every item of up to 30, else 20 picked by a hash of each item's key (SHA-256 of the key in lower case), shown in the list's order. The same items give the same examples in any order and in every process, so the dry run, the stored preview and a later dry run show the same ones.
+
+Shorten data only (names, descriptions, values, the items of a list), and write the tool's own messages, warnings and summaries whole.
 
 ### Approval conditions
 
@@ -643,7 +655,7 @@ A call that changes something at once, without a second person, can still ask it
 public object PausePromotion(string promotion_id, string reason, bool dryRun = false) { ... }
 ```
 
-- `{argument}` in the message is replaced by the value of that argument of the call; `[McpSensitive]` values are shown as `***`. Without a message, the question names the tool and lists its arguments.
+- `{argument}` in the message is replaced by the value of that argument of the call; `[McpSensitive]` values are shown as `***`, and a value of more than 55 characters shows its first 50 and `...` ([Previews](#previews)). A list shows its number of items and its first 3, each cut so: `2,000 items: a1, a2, a3 and 1,997 more`; a list of up to 4 items shows them all (`4 items: a, b, c, d`). An object shows its JSON, cut so. Without a message, the question names the tool and lists its first 10 arguments, then a line `and N more arguments` when the call has more. The confirmation of `approve_pending_change` lists the change's arguments the same way.
 - A declined or dismissed question ends the call with a tool error ("The user did not confirm the call, so nothing was done"), and the call is audited as `Declined`. A confirmed call runs and is audited as usual; the question itself is not audited.
 - A dry run (`dryRun: true`) does not ask. A tool with both attributes asks before it submits the change for approval.
 - The answer is tied to the question: the server issues the question's state protected with ASP.NET Core data protection (signed and encrypted), bound to the user, the tool, the arguments and a nonce, and valid for 10 minutes and once. A client cannot make up a state and attach an answer to its first call; if the agent repeats the call with other arguments, the user is asked again.
@@ -676,8 +688,10 @@ return await jobDispatcher.EnqueueAsync<GenerateCouponsJob>(requestContext, payl
 ```
 
 - The handler is an ordinary `IBackgroundJobHandler<TPayload>`, registered with `AddBackgroundJob`. Its progress reports become the progress of the job, shown in the admin UI and returned by `get_job_status`.
-- The result is an `McpJobHandle`: `job_id`, `status`, `title`, `total_count`, `message` and the preview. A queued job is canceled at once by `cancel_job`; a running one stops when the job engine supports cancellation. A queued job of a tool switched off with `MCP.Tools.Disabled`, or whose user or the requester of its change no longer exists or is locked, does not start.
+- The result is an `McpJobHandle`: `job_id`, `status`, `title`, `total_count`, `message` and the preview. The job keeps the preview as tool answers are written (`McpSerialization.Options`, snake_case names), and `get_job_status` returns it beside the job's result, written the same way. A queued job is canceled at once by `cancel_job`; a running one stops when the job engine supports cancellation. A queued job of a tool switched off with `MCP.Tools.Disabled`, or whose user or the requester of its change no longer exists or is locked, does not start.
+- The handler records what the job did, such as its counts and every item it refused, as the job's result: the job context it is given implements `IMcpJobResultContext`, and `await context.SetMcpJobResultAsync(result, cancellationToken);` (`McpJobExecutionContextExtensions`) records it; in the context of a job that runs without the MCP module's tracking it does nothing. The result is serialized as tool answers are (`McpSerialization.Options`) and saved with the job's next progress save and with its final save, so a failed or canceled job keeps the partial result. The job keeps the result whole, with no length limit. `get_job_status` returns it whole when it takes at most 16 KB (16,384 characters), and a longer one shortened, by the rules and the code that shorten the arguments of a pending change ([Approval](#approval)): a list of more than 30 items shows its first 20, with `"truncated": true`, its length and its number of items, and a text of more than 55 characters shows its first 50 and ends with `...`. `result_note`, before `result`, gives the length of the whole result and names what was shortened. No tool or screen shows a longer result whole, and `get_job_status` takes no paging, so a handler keeps the result to what the request named and gives counts beside its lists: numbers are never shortened. A handler records the result before it reports progress, as a progress save writes the result recorded so far.
 - A job is visible to the user who ran the tool and, when an approved change started it, to the user who requested the change; approvers of a scope see every job of that scope.
+- A job runs outside any request, so it has no signed-in user of its own. `IMcpUserPrincipalFactory.CreateAsync(userId)` gives the principal of the user it runs as, with the roles and permissions a sign-in gives, or null when that user no longer exists or is locked out. For a job that an approved change started, `CreateRequesterAsync(requesterId, approverId)` (`McpUserPrincipalFactoryExtensions`) gives the requester as well, so the job does only what both may do: null when the approver requested the change, and an `McpException` when the requester no longer exists or is locked out.
 
 ### Sensitive arguments
 
@@ -693,7 +707,7 @@ public class ContactInput
 }
 ```
 
-Their values are replaced with `***` in the audit log, in `get_pending_change` and in the REST API. A property is found under the name the serializer gives it (`[JsonPropertyName]`), and a property of the values of a dictionary with string keys is found under every key. A change waiting for approval keeps the values, because the tool needs them when the change is approved; they are replaced in the store as soon as the change is approved, and the approved change runs from the values in memory. The dry-run preview and the result of a tool are stored and shown as the tool returns them, so a tool must not return sensitive values in either.
+Their values are replaced with `***` in the audit log, in `get_pending_change` and in the REST API. A property is found under the name the serializer gives it (`[JsonPropertyName]`), and a property of the values of a dictionary with string keys is found under every key. A change waiting for approval keeps the values, because the tool needs them when the change is approved; they are replaced in the store as soon as the change is approved, and the approved change runs from the values in memory. The dry-run preview and the result of a tool are stored and shown as the tool returns them, and the result of a job as its handler records it, so none of them may hold sensitive values.
 
 ### Where to put the MCP code of a module
 
@@ -782,11 +796,12 @@ A module outside this repository references `VirtoCommerce.MCP.Core` only, so th
 - `IMcpToolAvailabilityService` decides the tool switches. Its context carries the scope, the tool, the user and the request, so a replacement can switch a tool off for one store, organization or user; the default reads `MCP.Tools.Disabled` per scope. The user is the one the call runs for: the caller of a tool; at the approval of a pending change, the approver and then the requester; for a queued job, the user it runs as and the requester of the change that started it, without a request.
 - `IMcpCallToolFilter` adds a step to the tool calls of a scope (`WithCallToolFilter<T>()` or `AddMcpCallToolFilter<T>(scope)`).
 - `IMcpJobDispatcher` starts and tracks the jobs of bulk tools.
+- `IMcpUserPrincipalFactory` gives the principal of another user, as a sign-in gives it: the requester of a pending change when it is approved, and the users of a job.
 - `IMcpPageSizeResolver` decides how many rows a list tool returns.
 - `IMcpApprovalService` implements the pending change lifecycle; `McpApprovalService` has virtual methods for the self-approval and expiration rules, and `CanReviewAsync` for which changes an approver may review.
 - `IMcpCleanupService` decides what the cleanup deletes.
 
-The classes of `VirtoCommerce.MCP.Web` (`McpCallToolFilter`, `McpPendingChangeExecutor`, `McpPendingChangeReviewService`, `McpAuditWriter`, `McpToolAuthorizationService`) are not in a package; their virtual methods are for this repository's own modules and tests.
+The classes of `VirtoCommerce.MCP.Web` (`McpCallToolFilter`, `McpPendingChangeExecutor`, `McpPendingChangeReviewService`, `McpAuditWriter`, `McpToolAuthorizationService`, `McpJsonShortener`) are not in a package; their virtual methods are for this repository's own modules and tests. A solution replaces how the approval tools shorten arguments, and `get_job_status` a job's result, through `IMcpJsonShortener` (MCP.Core).
 
 ## Components
 
@@ -813,6 +828,8 @@ The classes of `VirtoCommerce.MCP.Web` (`McpCallToolFilter`, `McpPendingChangeEx
 | `McpPendingChangeReviewService` | | Back-office review with the same rules as the review tools |
 | `McpAuditWriter` | | Audit entries with masked arguments |
 | `McpJobDispatcher` | `IMcpJobDispatcher` | Background jobs of bulk tools and their tracking |
+| `McpJsonShortener` | `IMcpJsonShortener` | Long JSON in the answers, shortened with a note: the arguments of a pending change in the approval tools, a job's result in `get_job_status` |
+| `McpUserPrincipalFactory` | `IMcpUserPrincipalFactory` | The principal of another user, as a sign-in gives it: the requester of a pending change, the users of a job |
 | `McpToolAuthorizationService` | | `[Authorize]`, `[McpPermission]` and approver checks |
 | `McpToolAvailabilityService` | `IMcpToolAvailabilityService` | Tool switches (`MCP.Tools.Disabled`) |
 | `McpTokenValidator` | `IMcpTokenValidator` | The rules an MCP access token must meet |

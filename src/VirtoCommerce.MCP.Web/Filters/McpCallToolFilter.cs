@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -42,7 +43,10 @@ public class McpCallToolFilter(
     private const string ConfirmField = "confirm";
     private const string ConfirmationStatePrefix = "mcp-confirm:";
     private const int MaxConfirmationArguments = 10;
-    private const int MaxConfirmationValueLength = 120;
+
+    // Fewer items than the shortening default: a person reads the question at a glance.
+    private const int MaxConfirmationListItems = 3;
+
     private const string ConfirmationProtectorPurpose = "VirtoCommerce.MCP.Confirmation.v1";
     private const string UsedConfirmationKeyPrefix = "VirtoCommerce.MCP.Confirmation.Used:";
 
@@ -487,7 +491,7 @@ public class McpCallToolFilter(
         }
 
         var lines = new List<string> { $"Tool: {change.ToolName}", $"Requested by: {change.RequestedByUserName}" };
-        lines.AddRange(ToShortTexts(change.GetMaskedArguments()).Take(MaxConfirmationArguments).Select(x => $"{x.Key}: {x.Value}"));
+        lines.AddRange(ToArgumentLines(ToShortTexts(change.GetMaskedArguments())));
 
         return string.Join(Environment.NewLine, lines);
     }
@@ -637,11 +641,21 @@ public class McpCallToolFilter(
     private static string DescribeCall(McpServerTool tool, IDictionary<string, string> values)
     {
         var title = tool.ProtocolTool.Title ?? tool.ProtocolTool.Annotations?.Title ?? tool.ProtocolTool.Name;
-        var lines = values
-            .Take(MaxConfirmationArguments)
-            .Select(x => $"{x.Key}: {x.Value}");
 
-        return string.Join(Environment.NewLine, new[] { $"Run \"{title}\"?" }.Concat(lines));
+        return string.Join(Environment.NewLine, new[] { $"Run \"{title}\"?" }.Concat(ToArgumentLines(values)));
+    }
+
+    private static IEnumerable<string> ToArgumentLines(IDictionary<string, string> values)
+    {
+        var lines = values.Take(MaxConfirmationArguments).Select(x => $"{x.Key}: {x.Value}");
+        var others = values.Count - MaxConfirmationArguments;
+
+        return others > 0 ? lines.Append(CountOtherArguments(others)) : lines;
+    }
+
+    private static string CountOtherArguments(int count)
+    {
+        return count == 1 ? "and 1 more argument" : $"and {count} more arguments";
     }
 
     // The arguments as short texts, with [McpSensitive] values masked
@@ -663,11 +677,24 @@ public class McpCallToolFilter(
 
         foreach (var (name, value) in values)
         {
-            var text = value is JsonValue scalar && scalar.TryGetValue<string>(out var str) ? str : value?.ToJsonString(McpSerialization.Options) ?? "null";
-            result[name] = text.Length > MaxConfirmationValueLength ? text[..MaxConfirmationValueLength] + "…" : text;
+            result[name] = value is JsonArray list ? ToShortListText(list) : ToShortText(value);
         }
 
         return result;
+    }
+
+    private static string ToShortListText(JsonArray list)
+    {
+        var count = list.Count == 1 ? "1 item" : string.Create(CultureInfo.InvariantCulture, $"{list.Count:N0} items");
+
+        return list.Count == 0 ? count : $"{count}: {list.Select(ToShortText).ToList().JoinShortened(MaxConfirmationListItems)}";
+    }
+
+    private static string ToShortText(JsonNode value)
+    {
+        var text = value is JsonValue scalar && scalar.TryGetValue<string>(out var str) ? str : value?.ToJsonString(McpSerialization.Options) ?? "null";
+
+        return text.ShortenText();
     }
 
     protected static CallToolResult CreateErrorResult(string message)

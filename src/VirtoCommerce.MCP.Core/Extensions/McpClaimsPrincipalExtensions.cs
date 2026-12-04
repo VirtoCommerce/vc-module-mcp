@@ -57,6 +57,14 @@ public static class McpClaimsPrincipalExtensions
         return grant;
     }
 
+    // A permission checked without a scope type, which its module cannot limit, counts only when granted globally.
+    public static bool IsGranted(this ClaimsPrincipal user, string permission, string scopeType, string scopeValue)
+    {
+        var grant = user.GetMcpPermissionGrant(permission);
+
+        return grant != null && (string.IsNullOrEmpty(scopeType) ? grant.IsGlobal : grant.Allows(scopeType, scopeValue));
+    }
+
     // The user who signs in as this one (security:loginOnBehalf), or null when the user signed in as themselves.
     public static string GetMcpOperatorUserId(this ClaimsPrincipal user)
     {

@@ -3,9 +3,9 @@ using System.ComponentModel;
 using System.Linq;
 using System.Security.Claims;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -95,8 +95,10 @@ public class McpApprovalTools(
     }
 
     [McpServerTool(Name = ModuleConstants.ToolNames.GetPendingChange, ReadOnly = true, Destructive = false, Idempotent = true)]
-    [Description("Get one change submitted for approval: the tool, its exact arguments, the dry-run preview, " +
-        "and, once reviewed, the reviewer and the execution result. A user who is not an approver gets only their own changes.")]
+    [Description("Get one change submitted for approval: the tool, its arguments, the dry-run preview, " +
+        "and, once reviewed, the reviewer and the execution result. Long arguments come shortened, as arguments_note then " +
+        "says: a long list shows its first items, and a long text ends with \"...\". The stored arguments stay whole. " +
+        "A user who is not an approver gets only their own changes.")]
     public async Task<object> GetPendingChange(
         RequestContext<CallToolRequestParams> requestContext,
         [Description("Id of the change.")] string change_id)
@@ -104,7 +106,7 @@ public class McpApprovalTools(
         requestContext.SetAuditPendingChangeId(change_id);
         var change = await GetVisibleChangeAsync(requestContext.User, change_id);
 
-        return ToDetails(change);
+        return await ToDetailsAsync(requestContext, change);
     }
 
     [McpServerTool(Name = ModuleConstants.ToolNames.ApprovePendingChange, ReadOnly = false, Destructive = true, Idempotent = false)]
@@ -112,6 +114,8 @@ public class McpApprovalTools(
     [McpRequiresConfirmation("Approve change {change_id} and run it now, as you?", Fallback = McpConfirmationFallback.Refuse)]
     [Description("Approve a pending change and execute it right away with the stored arguments, as the approving user. " +
         "Only approve after the user has reviewed the change with get_pending_change and explicitly asked to approve it. " +
+        "When get_pending_change answers with arguments_note, it shows only part of the arguments: tell the user so, and that " +
+        "an approver sees them whole in Agent approvals, before the user asks to approve. " +
         "A change cannot be approved by the user who requested it, and the approver must be allowed to run the tool.")]
     public async Task<object> ApprovePendingChange(
         RequestContext<CallToolRequestParams> requestContext,
@@ -154,7 +158,7 @@ public class McpApprovalTools(
         var succeeded = result.IsError != true;
         change = await approvalService.CompleteAsync(change, JsonSerializer.Serialize(result, McpJsonUtilities.DefaultOptions), succeeded);
 
-        return ToDetails(change);
+        return await ToDetailsAsync(requestContext, change);
     }
 
     [McpServerTool(Name = ModuleConstants.ToolNames.RejectPendingChange, ReadOnly = false, Destructive = false, Idempotent = false)]
@@ -171,7 +175,7 @@ public class McpApprovalTools(
 
         var change = await approvalService.RejectAsync(change_id, user.GetUserId(), user.GetUserName(), reason);
 
-        return ToDetails(change);
+        return await ToDetailsAsync(requestContext, change);
     }
 
     private McpScope Scope => httpContextAccessor.HttpContext?.GetMcpScope() ?? throw new McpException("Pending changes are reviewed in an MCP scope.");
@@ -212,14 +216,20 @@ public class McpApprovalTools(
         return !string.IsNullOrEmpty(userId) && string.Equals(change.RequestedByUserId, userId, StringComparison.OrdinalIgnoreCase);
     }
 
-    private object ToDetails(McpPendingChange change)
+    // Also CanReviewAsync: Agent approvals shows a change only to an approver who may review it.
+    private async Task<object> ToDetailsAsync(RequestContext<CallToolRequestParams> requestContext, McpPendingChange change)
     {
+        var user = requestContext.User;
+        var isApprover = await IsApproverAsync(user) && await approvalService.CanReviewAsync(user, change);
+        var (arguments, argumentsNote) = requestContext.Services.GetRequiredService<IMcpJsonShortener>().ShortenArguments(change, isApprover);
+
         return new
         {
             change_id = change.Id,
             tool_name = change.ToolName,
             status = change.IsExpired(timeProvider.GetUtcNow().UtcDateTime) ? McpPendingChangeStatus.Expired : change.Status,
-            arguments = McpToolResultJson.Parse(change.GetMaskedArguments()),
+            arguments_note = argumentsNote,
+            arguments,
             preview = McpToolResultJson.Unwrap(change.Preview),
             requested_by = change.RequestedByUserName,
             requested_at = change.CreatedDate,
