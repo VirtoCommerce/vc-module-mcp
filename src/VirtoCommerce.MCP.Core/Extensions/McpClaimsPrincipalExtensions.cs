@@ -57,6 +57,16 @@ public static class McpClaimsPrincipalExtensions
         return grant;
     }
 
+    // Whether the user has the permission for a value of a permission scope, such as a store id of StoreSelectedScope:
+    // granted globally, or for that value (McpPermissionGrant.Allows). A permission whose module cannot limit it, checked
+    // without a scope type, counts only when it is granted globally.
+    public static bool IsGranted(this ClaimsPrincipal user, string permission, string scopeType, string scopeValue)
+    {
+        var grant = user.GetMcpPermissionGrant(permission);
+
+        return grant != null && (string.IsNullOrEmpty(scopeType) ? grant.IsGlobal : grant.Allows(scopeType, scopeValue));
+    }
+
     // The user who signs in as this one (security:loginOnBehalf), or null when the user signed in as themselves.
     public static string GetMcpOperatorUserId(this ClaimsPrincipal user)
     {

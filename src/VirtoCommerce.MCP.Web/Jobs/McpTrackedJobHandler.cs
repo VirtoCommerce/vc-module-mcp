@@ -13,7 +13,6 @@ using VirtoCommerce.MCP.Core;
 using VirtoCommerce.MCP.Core.Diagnostics;
 using VirtoCommerce.MCP.Core.Models;
 using VirtoCommerce.MCP.Core.Services;
-using VirtoCommerce.MCP.Web.Services;
 using VirtoCommerce.Platform.Core.Common;
 using VirtoCommerce.Platform.Core.Jobs;
 
@@ -123,7 +122,7 @@ public class McpTrackedJobHandler(
     protected virtual async Task<IList<ClaimsPrincipal>> GetUsersAsync(McpJob job)
     {
         var userIds = new[] { job.UserId, job.RequestedByUserId }.Where(x => !string.IsNullOrEmpty(x)).Distinct().ToList();
-        var principalFactory = serviceProvider.GetService<McpUserPrincipalFactory>();
+        var principalFactory = serviceProvider.GetService<IMcpUserPrincipalFactory>();
         if (userIds.Count == 0 || principalFactory == null)
         {
             return [];

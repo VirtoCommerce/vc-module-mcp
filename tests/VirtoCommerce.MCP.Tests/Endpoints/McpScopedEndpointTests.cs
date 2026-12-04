@@ -2002,7 +2002,7 @@ public sealed class McpScopedEndpointTests : IAsyncLifetime
         services.AddTransient<McpAuditWriter>();
         services.AddTransient<IMcpToolAvailabilityService>(_ => new PerUserToolAvailabilityService(_settingsManager.Object, _toolSwitchedOffForUsers));
         services.AddTransient<McpPendingChangeExecutor>();
-        services.AddTransient<McpUserPrincipalFactory>(_ => new TestUserPrincipalFactory(CreateUserPrincipal));
+        services.AddTransient<IMcpUserPrincipalFactory>(_ => new TestUserPrincipalFactory(CreateUserPrincipal));
         services.AddScoped<McpCallToolFilter>();
         services.AddTransient<IMcpLinkResolver, McpLinkResolver>();
         services.AddTransient<McpAdminShellLinks>();
@@ -2453,9 +2453,9 @@ public sealed class McpScopedEndpointTests : IAsyncLifetime
         }
     }
 
-    private sealed class TestUserPrincipalFactory(Func<string, ClaimsPrincipal> create) : McpUserPrincipalFactory(null, null)
+    private sealed class TestUserPrincipalFactory(Func<string, ClaimsPrincipal> create) : IMcpUserPrincipalFactory
     {
-        public override Task<ClaimsPrincipal> CreateAsync(string userId) => Task.FromResult(create(userId));
+        public Task<ClaimsPrincipal> CreateAsync(string userId) => Task.FromResult(create(userId));
     }
 
     // The agent's client application is the one registered for an MCP resource

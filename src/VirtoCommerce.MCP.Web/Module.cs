@@ -124,7 +124,7 @@ public class Module : IModule, IHasConfiguration
         serviceCollection.AddTransient<McpAuditWriter>();
         serviceCollection.AddTransient<IMcpToolAvailabilityService, McpToolAvailabilityService>();
         serviceCollection.AddTransient<McpPendingChangeExecutor>();
-        serviceCollection.AddTransient<McpUserPrincipalFactory>();
+        serviceCollection.AddTransient<IMcpUserPrincipalFactory, McpUserPrincipalFactory>();
         serviceCollection.AddTransient<McpPendingChangeReviewService>();
         serviceCollection.AddTransient<McpConnectedAgentService>();
         serviceCollection.AddTransient<McpAgentTokenClassifier>();

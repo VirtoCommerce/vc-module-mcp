@@ -325,7 +325,7 @@ public class McpTrackedJobHandlerTests
                 return true;
             });
 
-        var principalFactory = new Mock<McpUserPrincipalFactory>(null, null);
+        var principalFactory = new Mock<IMcpUserPrincipalFactory>();
         principalFactory
             .Setup(x => x.CreateAsync(It.IsAny<string>()))
             .ReturnsAsync((string userId) => userId == goneUserId ? null : new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", userId)], "test")));

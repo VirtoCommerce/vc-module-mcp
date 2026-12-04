@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Serialization;
+using VirtoCommerce.MCP.Core.Extensions;
+using VirtoCommerce.Platform.Core.Common;
 
 namespace VirtoCommerce.MCP.Core.Models;
 
@@ -45,6 +47,55 @@ public class McpFinding
     public string ObjectId { get; set; }
 
     public string ObjectName { get; set; }
+
+    // The finding as another kind of finding, such as a module's row that adds fields of its own: every field of
+    // McpFinding, copied into a TFinding created through AbstractTypeFactory, so a solution's override of TFinding is the
+    // one created. The fields TFinding adds keep their defaults, for the module to set.
+    public TFinding CopyAs<TFinding>()
+        where TFinding : McpFinding
+    {
+        var copy = AbstractTypeFactory<TFinding>.TryCreateInstance();
+        copy.Id = Id;
+        copy.Severity = Severity;
+        copy.Title = Title;
+        copy.Why = Why;
+        copy.Evidence = Evidence;
+        copy.Fix = Fix;
+        copy.Screen = Screen;
+        copy.ManualOnly = ManualOnly;
+        copy.Category = Category;
+        copy.ObjectType = ObjectType;
+        copy.ObjectId = ObjectId;
+        copy.ObjectName = ObjectName;
+
+        return copy;
+    }
+
+    // The fix as a tool answers it: the finding's own fix, then the sentence that names the tool that fixes it, then the
+    // back-office screen with its link (WithLink). The tool is left out of a finding only a person can fix (ManualOnly),
+    // such as an empty secret. toolFix: a whole sentence, such as "Tool: pause_promotion.", or null when no tool fixes it;
+    // which tool, and how to say it, is the module's.
+    public string GetFix(string toolFix, string screenLink)
+    {
+        var fix = new List<string>();
+
+        if (!string.IsNullOrEmpty(Fix))
+        {
+            fix.Add(Fix);
+        }
+
+        if (!ManualOnly && !string.IsNullOrEmpty(toolFix))
+        {
+            fix.Add(toolFix);
+        }
+
+        if (!string.IsNullOrEmpty(Screen))
+        {
+            fix.Add($"Back office: {Screen.WithLink(screenLink)}.");
+        }
+
+        return string.Join(" ", fix);
+    }
 }
 
 public static class McpFindingSeverities

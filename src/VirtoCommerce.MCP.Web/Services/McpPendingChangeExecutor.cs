@@ -89,7 +89,7 @@ public class McpPendingChangeExecutor(
             return $"tool '{change.ToolName}' has no dry run to check the change against its requester's access";
         }
 
-        var requester = await services.GetRequiredService<McpUserPrincipalFactory>().CreateAsync(change.RequestedByUserId);
+        var requester = await services.GetRequiredService<IMcpUserPrincipalFactory>().CreateAsync(change.RequestedByUserId);
         if (requester == null)
         {
             return "the account of its requester no longer exists or is locked";
