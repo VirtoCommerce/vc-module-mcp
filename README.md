@@ -11,7 +11,7 @@ An agent works as the signed-in user: it sees only the tools that user may use, 
 ## Key Features
 
 * **Scopes**: one MCP endpoint per kind of agent (`admin`, `vendor`, a buyer scope, your own), at `/{scope}/mcp` or at `/mcp` of a host of its own
-* **Platform sign-in**: OAuth 2.1 with PKCE and a token issued for one endpoint (RFC 8707), which the MCP endpoints check; agents that identify themselves with a client ID metadata document, such as Claude, connect with the endpoint URL alone, to the back office and to the scopes whose module allows it; anonymous scopes with sign-in on demand per tool; revoked sessions stop working on the next request. The platform accepts a self-registered agent's token only on its MCP endpoint; the token of an agent an administrator registered also works on the rest of the platform: see [What the token protects today](#what-the-token-protects-today)
+* **Platform sign-in**: OAuth 2.1 with PKCE and a token issued for one endpoint (RFC 8707), which the MCP endpoints check; agents that identify themselves with a client ID metadata document, such as Claude, connect with the endpoint URL alone (MCP 3.1002.0 or later), to the back office and to the scopes whose module allows it; anonymous scopes with sign-in on demand per tool; revoked sessions stop working on the next request. The platform accepts a self-registered agent's token only on its MCP endpoint; the token of an agent an administrator registered also works on the rest of the platform: see [What the token protects today](#what-the-token-protects-today)
 * **Permissions**: `[Authorize]` for platform permissions, `[McpPermission]` for permissions limited to stores or sellers; tools the user may not use are not listed
 * **Confirmation in the chat**: `[McpRequiresConfirmation]` asks the user to confirm a risky call in the agent's chat before it runs (MCP elicitation), with clients that support it
 * **Approval with a diff**: `[McpRequiresApproval]` holds a call as a pending change with a dry-run preview until a second person approves it, always or only when a condition on the arguments says so; the requester's access is checked again when it is approved
@@ -30,7 +30,7 @@ Not in the module, by design: rate limits and CORS, which belong to the infrastr
 > [!NOTE]
 > The steps below are an example, with the back-office endpoint `/admin/mcp`. The MCP module is the infrastructure: on its own it serves only its approval and job tools. The tools an agent works with, and every scope besides `admin`, are registered by other modules. See [UCP](https://github.com/VirtoCommerce/vc-module-ucp) for a buyer scope, `/ucp/mcp`, with its shopping tools, and the [Samples](#samples) for back-office tools (marketing, content); to write your own, see the [Developer guide](#developer-guide).
 
-You need the **endpoint URL** from your administrator. Claude Code, Claude Desktop and claude.ai identify themselves to the platform, so the URL is all they need. Another agent may also need a **client id**, which your administrator registers for it.
+You need the **endpoint URL** from your administrator. Claude Code, Claude Desktop and claude.ai identify themselves to the platform, so from MCP 3.1002.0 on the URL is all they need. Another agent, or any agent with an earlier MCP module, may also need a **client id**, which your administrator registers for it.
 
 ```text
 https://virtostart-demo-admin.govirto.com/admin/mcp
@@ -72,7 +72,7 @@ Add the server to `.vscode/mcp.json`, then choose **Start** above it. VS Code op
 }
 ```
 
-**Other agents.** Any MCP client with the streamable HTTP transport and OAuth works the same way: give it the endpoint, and a client id if it does not identify itself with a client ID metadata document.
+**Other agents.** Any MCP client with the streamable HTTP transport and OAuth works the same way: give it the endpoint, and a client id if it does not identify itself with a client ID metadata document or the MCP module is older than 3.1002.0.
 
 **The consent page.** The first time, the platform asks you to allow the agent, once per agent and endpoint. An agent that registered itself is marked as such, with the site it comes from when it identifies itself with a client ID metadata document, for example *claude.ai*: allow it only if you are connecting that agent right now.
 
@@ -86,7 +86,7 @@ Menu names in the agents change from release to release; if a step does not matc
 
 ## Set up the platform for agents
 
-An administrator does this once per platform. Agents that identify themselves with a client ID metadata document, such as Claude Code, Claude Desktop and claude.ai, need no OAuth client: skip step 3 for them.
+An administrator does this once per platform. Agents that identify themselves with a client ID metadata document, such as Claude Code, Claude Desktop and claude.ai, need no OAuth client from MCP 3.1002.0 on: skip step 3 for them. With an earlier MCP module, register a client for them as well.
 
 1. **Install** `VirtoCommerce.MCP` (platform 3.1100.0 or later) and the modules that register the tools and scopes, such as UCP or your own (see the [Samples](#samples)). Bulk tools also need `VirtoCommerce.BackgroundJobs`; without it, a bulk tool answers that background jobs are not available.
 1. **Allow tokens for the endpoint** in `appsettings.json`:
@@ -136,7 +136,25 @@ An administrator does this once per platform. Agents that identify themselves wi
 * **Consent** *Explicit*: the user sees which agent they let act as them, once per user and agent.
 * **Grant types**: an agent signs the user in with an authorization code and renews the token with a refresh token. *Client credentials* and *Password* would let a client get tokens without the user's sign-in, so they stay off.
 * **Resources**: the resources the client may ask a token for (RFC 8707), stored as `rsrc:` permissions; it must match the URL the agent uses exactly, scheme and port included. It limits what a client may request, not what it receives: a token request that names no resource gets a token for the whole platform API (`resource_server`). MCP clients name the MCP endpoint, so their tokens are for that endpoint only; see [What the token protects today](#what-the-token-protects-today).
-* What the screen shows after **Save** is what is stored. Scripts can send the same fields to `POST /api/platform/oauthapps`.
+* **Scopes**: an agent asks for the scopes the endpoint lists in its metadata (`/.well-known/oauth-protected-resource/admin/mcp`): `openid`, `profile` and `offline_access`. Of these the client needs only `scp:profile`; without it the sign-in ends with *This client application is not allowed to use the specified scope*. `openid` and `offline_access` need no `scp:` permission: `offline_access` comes with the *Refresh token* grant.
+* What the screen shows after **Save** is what is stored. Scripts can send the same fields to `POST /api/platform/oauthapps`, as permissions and requirements:
+
+    ```json
+    {
+      "clientId": "claude-code",
+      "displayName": "Claude Code",
+      "clientType": "public",
+      "consentType": "explicit",
+      "redirectUris": [ "http://localhost:65111/callback" ],
+      "permissions": [
+        "ept:authorization", "ept:token", "ept:end_session",
+        "gt:authorization_code", "gt:refresh_token", "rst:code",
+        "scp:profile",
+        "rsrc:https://virtostart-demo-admin.govirto.com/admin/mcp"
+      ],
+      "requirements": [ "ft:pkce" ]
+    }
+    ```
 
 </details>
 
@@ -154,7 +172,9 @@ Which sites may register, and dynamic client registration for agents that don't 
 | Symptom | Cause |
 | --- | --- |
 | The sign-in page does not open, or the sign-in ends with an error page | The redirect URI or the callback port of the client does not match its registration |
-| A self-registered agent gets *This client application is not allowed to use the specified resource(s)* | The scope doesn't allow agents that register themselves (`MCP:Scopes:{scope}:AllowSelfRegisteredClients`), or the endpoint is not in `Authorization:Resources` |
+| A self-registered agent gets *This client application is not allowed to use the specified resource(s)* | The MCP module is older than 3.1002.0, which does not support self-registering agents yet (register a client for the agent instead); or the scope doesn't allow agents that register themselves (`MCP:Scopes:{scope}:AllowSelfRegisteredClients`); or the endpoint is not in `Authorization:Resources` |
+| A registered client gets *This client application is not allowed to use the specified scope* | The client lacks `scp:profile` (see *Why each field of the client*) |
+| A registered client gets *The client application is not allowed to use the 'offline_access' scope* | The client lacks the *Refresh token* grant (`gt:refresh_token`) |
 | An agent without a client id gets *The specified 'client_id' is invalid* | The platform could not use the agent's client metadata document: the documents are turned off, the site is not in `AllowedHosts`, or the document is invalid, and the platform log tells why. Or the agent does not support metadata documents: register a client for it |
 | `invalid_token` after the sign-in | The token was issued for another address: the URL the agent uses must be listed in `Authorization:Resources` and ticked in the client's **Resources** exactly, scheme and port included. Or it was issued without an OAuth client (password grant): connect with the registered client |
 | HTTP 403 | The scope requires a permission the user lacks, for example `vendor_portal:access` for `/vendor/mcp` |
