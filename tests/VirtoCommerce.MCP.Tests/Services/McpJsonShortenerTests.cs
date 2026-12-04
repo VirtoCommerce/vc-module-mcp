@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -169,7 +170,47 @@ public class McpJsonShortenerTests
         Assert.Equal(string.Create(CultureInfo.InvariantCulture,
             $"The arguments are {arguments.Length:N0} characters, more than the 16,384 shown whole, so they are shortened. " +
             $"{ListsSentence}promotion_ids, rows, rows[].images. {TextsSentence} The approved run uses the stored arguments " +
-            $"whole, and an approver sees them whole in {AgentApprovals}."), note);
+            $"whole; you see them whole in {AgentApprovals}."), note);
+    }
+
+    // The note ends with where the arguments are whole, by the change's status: the run of a pending change uses them, the
+    // run of an executed one used them, a rejected or expired change keeps them. Only an approver who may review the
+    // change is sent to Agent approvals: a requester without the approval permission cannot open it there.
+    [Theory]
+    [InlineData(McpPendingChangeStatus.Pending, false, "The approved run uses the stored arguments whole.")]
+    [InlineData(McpPendingChangeStatus.Pending, true, "The approved run uses the stored arguments whole; you see them whole in " + AgentApprovals + ".")]
+    [InlineData(McpPendingChangeStatus.Approved, false, "The approved run used the stored arguments whole.")]
+    [InlineData(McpPendingChangeStatus.Applied, true, "The approved run used the stored arguments whole; you see them whole in " + AgentApprovals + ".")]
+    [InlineData(McpPendingChangeStatus.Failed, false, "The approved run used the stored arguments whole.")]
+    [InlineData(McpPendingChangeStatus.Rejected, true, "The stored arguments are kept whole; you see them whole in " + AgentApprovals + ".")]
+    [InlineData(McpPendingChangeStatus.Rejected, false, "The stored arguments are kept whole.")]
+    [InlineData(McpPendingChangeStatus.Expired, false, "The stored arguments are kept whole.")]
+    public void ShortenArguments_Should_SayWhereTheArgumentsAreWhole_ByTheStatusAndTheReader(string status, bool isApprover, string sentence)
+    {
+        // Arrange
+        var change = CreateChange(new JsonObject { ["promotion_ids"] = ToList(GetPromotionIds(2000)) }.ToJsonString(), status);
+
+        // Act
+        var (_, note) = CreateShortener().ShortenArguments(change, isApprover);
+
+        // Assert
+        Assert.EndsWith($"{ListsSentence}promotion_ids. {sentence}", note);
+        Assert.Equal(isApprover, note.Contains("Agent approvals"));
+    }
+
+    // A pending change past its expiration date is expired, as the answers show its status.
+    [Fact]
+    public void ShortenArguments_Should_SayTheArgumentsAreKept_When_APendingChangeHasExpired()
+    {
+        // Arrange
+        var change = CreateChange(new JsonObject { ["promotion_ids"] = ToList(GetPromotionIds(2000)) }.ToJsonString());
+        change.ExpirationDate = new DateTime(2025, 12, 31, 0, 0, 0, DateTimeKind.Utc);
+
+        // Act
+        var (_, note) = CreateShortener().ShortenArguments(change, isApprover: false);
+
+        // Assert
+        Assert.EndsWith(" The stored arguments are kept whole.", note);
     }
 
     // A note says only what was shortened: lists without texts, or texts without lists.
@@ -260,7 +301,7 @@ public class McpJsonShortenerTests
         };
 
         // Act
-        var (result, _) = new McpJsonShortener().ShortenArguments(change);
+        var (result, _) = CreateShortener().ShortenArguments(change, isApprover: true);
 
         // Assert
         var first = result["contacts"]!["first"]!.AsArray();
@@ -295,7 +336,7 @@ public class McpJsonShortenerTests
         var arguments = new JsonObject { ["ids"] = new JsonArray("a1", "a2", "a3", "a4", "a5", "a6", "a7"), ["comment"] = new string('c', 100) }.ToJsonString();
 
         // Act
-        var (result, note) = new SmallLimitsShortener().ShortenArguments(new McpPendingChange { Arguments = arguments });
+        var (result, note) = new SmallLimitsShortener().ShortenArguments(CreateChange(arguments), isApprover: true);
 
         // Assert: 7 ids are more than 4 and a half, and 100 letters more than 10 and a tenth
         Assert.Equal(["a1", "a2", "a3", "a4"], result["ids"]!["first"]!.AsArray().Select(x => x!.GetValue<string>()));
@@ -330,7 +371,7 @@ public class McpJsonShortenerTests
         var job = new McpJob { Result = $"{{\"message\":\"{message}\"}}" };
 
         // Act
-        var (result, note) = new McpJsonShortener().ShortenResult(job);
+        var (result, note) = CreateShortener().ShortenResult(job);
 
         // Assert
         Assert.Equal(length, job.Result.Length);
@@ -353,7 +394,7 @@ public class McpJsonShortenerTests
         var job = new McpJob { Result = new JsonObject { ["row_count"] = 2500, ["created"] = 500, ["refused"] = new JsonArray(refused) }.ToJsonString() };
 
         // Act
-        var (result, note) = new McpJsonShortener().ShortenResult(job);
+        var (result, note) = CreateShortener().ShortenResult(job);
 
         // Assert
         Assert.Equal((2500, 500), (result["row_count"]!.GetValue<int>(), result["created"]!.GetValue<int>()));
@@ -371,7 +412,7 @@ public class McpJsonShortenerTests
         var job = new McpJob { Result = ToList(GetPromotionIds(2000)).ToJsonString() };
 
         // Act
-        var (result, note) = new McpJsonShortener().ShortenResult(job);
+        var (result, note) = CreateShortener().ShortenResult(job);
 
         // Assert
         Assert.Equal((2000, 20), (result["items"]!.GetValue<int>(), result["first"]!.AsArray().Count));
@@ -382,7 +423,7 @@ public class McpJsonShortenerTests
     public void ShortenResult_Should_ShowNothing_When_TheJobRecordedNoResult()
     {
         // Act
-        var (result, note) = new McpJsonShortener().ShortenResult(new McpJob());
+        var (result, note) = CreateShortener().ShortenResult(new McpJob());
 
         // Assert
         Assert.Null(result);
@@ -391,7 +432,19 @@ public class McpJsonShortenerTests
 
     private static (JsonNode Arguments, string Note) Shorten(string arguments)
     {
-        return new McpJsonShortener().ShortenArguments(new McpPendingChange { Arguments = arguments });
+        return CreateShortener().ShortenArguments(CreateChange(arguments), isApprover: true);
+    }
+
+    // The shortener at the tests' time, 2026-01-01
+    private static McpJsonShortener CreateShortener()
+    {
+        return new McpJsonShortener(new TestTimeProvider());
+    }
+
+    // A pending change that expires a day after the tests' time
+    private static McpPendingChange CreateChange(string arguments, string status = McpPendingChangeStatus.Pending)
+    {
+        return new McpPendingChange { Arguments = arguments, Status = status, ExpirationDate = new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc) };
     }
 
     private static string[] GetPromotionIds(int count)
@@ -405,7 +458,7 @@ public class McpJsonShortenerTests
     }
 
     // A solution's limits: JSON of up to 120 characters whole, a list of up to 6 items, a text of up to 11 characters.
-    private sealed class SmallLimitsShortener : McpJsonShortener
+    private sealed class SmallLimitsShortener() : McpJsonShortener(new TestTimeProvider())
     {
         protected override int Limit => 120;
 

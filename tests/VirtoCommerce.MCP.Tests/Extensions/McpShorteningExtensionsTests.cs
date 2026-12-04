@@ -12,12 +12,13 @@ namespace VirtoCommerce.MCP.Tests.Extensions;
 [Trait("Category", "Unit")]
 public class McpShorteningExtensionsTests
 {
-    // The items ShortenList shows, separated by commas, and how many it leaves out: a list of up to 4 and a half (6) items
-    // is joined whole.
+    // The items ShortenList shows, separated by commas, and how many it leaves out, in thousands as a count is written: a
+    // list of up to 4 and a half (6) items is joined whole.
     [Theory]
     [InlineData(3, "1, 2, 3")]
     [InlineData(6, "1, 2, 3, 4, 5, 6")]
     [InlineData(7, "1, 2, 3, 4 and 3 more")]
+    [InlineData(2001, "1, 2, 3, 4 and 1,997 more")]
     public void JoinShortened_Should_JoinTheItemsShown_AndCountTheOthers(int count, string expected)
     {
         // Arrange

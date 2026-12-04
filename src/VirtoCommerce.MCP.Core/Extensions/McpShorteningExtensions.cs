@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -70,13 +71,13 @@ public static class McpShorteningExtensions
         return items.JoinShortened(MaxListItems);
     }
 
-    // The items ShortenList shows, separated by commas, and how many it leaves out: "Red, Green and 12 more".
+    // The items ShortenList shows, separated by commas, and how many it leaves out: "Red, Green and 12 more", "and 1,997 more".
     public static string JoinShortened(this IList<string> items, int maxItems)
     {
         var shown = items.ShortenList(maxItems);
         var text = string.Join(", ", shown);
 
-        return shown.Count < items.Count ? $"{text} and {items.Count - shown.Count} more" : text;
+        return shown.Count < items.Count ? string.Create(CultureInfo.InvariantCulture, $"{text} and {items.Count - shown.Count:N0} more") : text;
     }
 
     // The examples of a list: all of its items when ShortenList would show all, else MaxListItems of them, picked by a

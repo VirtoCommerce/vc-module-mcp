@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -19,11 +20,12 @@ namespace VirtoCommerce.MCP.Web.Services;
 // the JSON shown longer than Limit. The preview and the result of a pending change, beside its arguments, are not
 // shortened: the tool that made them keeps them short, as a client might not pass a long answer to its model (Claude Code
 // keeps a result above 50,000 characters in a file). What is stored is never changed: the approved run and the jobs read
-// the arguments whole, an approver sees them whole in Agent approvals, and the job keeps its whole result. The JSON is
-// measured as the answer writes it, with letters as they are (McpSerialization), and a text is cut by its own letters. The
-// numbers above are the defaults. A solution replaces it through IMcpJsonShortener (MCP.Core). The class itself is not in
-// a package (VirtoCommerce.MCP.Web): its limits and steps are virtual for this repository's own modules and tests.
-public class McpJsonShortener : IMcpJsonShortener
+// the arguments whole, an approver sees them whole in Agent approvals, and the job keeps its whole result; the note of the
+// arguments says where they are whole, by the change's status and its reader. The JSON is measured as the answer writes
+// it, with letters as they are (McpSerialization), and a text is cut by its own letters. The numbers above are the
+// defaults. A solution replaces it through IMcpJsonShortener (MCP.Core). The class itself is not in a package
+// (VirtoCommerce.MCP.Web): its limits and steps are virtual for this repository's own modules and tests.
+public class McpJsonShortener(TimeProvider timeProvider) : IMcpJsonShortener
 {
     public const int MaxLength = 16 * 1024;
 
@@ -43,8 +45,9 @@ public class McpJsonShortener : IMcpJsonShortener
     // A list of more than this and a half shows this many items (McpShorteningExtensions.ShortenList).
     protected virtual int MaxListItems => McpShorteningExtensions.MaxListItems;
 
-    // The masked arguments of the change to show, and the note that says what was shortened: null when nothing was.
-    public virtual (JsonNode Arguments, string Note) ShortenArguments(McpPendingChange change)
+    // The masked arguments of the change to show, and the note that says what was shortened, then where the arguments are
+    // whole: null when nothing was shortened.
+    public virtual (JsonNode Arguments, string Note) ShortenArguments(McpPendingChange change, bool isApprover)
     {
         var (arguments, length, shortened) = Shorten(McpToolResultJson.Parse(change.GetMaskedArguments()), ArgumentsName);
 
@@ -53,8 +56,7 @@ public class McpJsonShortener : IMcpJsonShortener
             return (arguments, null);
         }
 
-        return (arguments, $"{GetNote(ArgumentsName, isPlural: true, length, shortened)} The approved run uses the stored arguments " +
-            $"whole, and an approver sees them whole in {McpAdminShellLinks.ApprovalsScreen}.");
+        return (arguments, $"{GetNote(ArgumentsName, isPlural: true, length, shortened)} {GetWholeArgumentsSentence(change, isApprover)}");
     }
 
     // The result the job recorded, to show, and the note that says what was shortened: null when nothing was. The job keeps
@@ -193,6 +195,23 @@ public class McpJsonShortener : IMcpJsonShortener
         }
 
         return string.Join(" ", parts);
+    }
+
+    // Where the arguments are whole, by the change's status: the run of a pending change uses them, the run of an approved,
+    // applied or failed one used them, and a rejected or expired change keeps them. Only an approver who may review the
+    // change (isApprover) is told to read them in Agent approvals: any other reader, such as a requester without the
+    // approval permission, cannot open it there.
+    protected virtual string GetWholeArgumentsSentence(McpPendingChange change, bool isApprover)
+    {
+        var status = change.IsExpired(timeProvider.GetUtcNow().UtcDateTime) ? McpPendingChangeStatus.Expired : change.Status;
+        var whole = status switch
+        {
+            McpPendingChangeStatus.Pending => "The approved run uses the stored arguments whole",
+            McpPendingChangeStatus.Approved or McpPendingChangeStatus.Applied or McpPendingChangeStatus.Failed => "The approved run used the stored arguments whole",
+            _ => "The stored arguments are kept whole",
+        };
+
+        return isApprover ? $"{whole}; you see them whole in {McpAdminShellLinks.ApprovalsScreen}." : $"{whole}.";
     }
 
     private static void Replace(JsonArray list, int index, JsonNode shown)

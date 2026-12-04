@@ -9,7 +9,8 @@ namespace VirtoCommerce.MCP.Core.Services;
 // changed.
 public interface IMcpJsonShortener
 {
-    (JsonNode Arguments, string Note) ShortenArguments(McpPendingChange change);
+    // isApprover: the reader may review the change in Agent approvals, where its arguments are whole, so the note says so.
+    (JsonNode Arguments, string Note) ShortenArguments(McpPendingChange change, bool isApprover);
 
     (JsonNode Result, string Note) ShortenResult(McpJob job);
 }
