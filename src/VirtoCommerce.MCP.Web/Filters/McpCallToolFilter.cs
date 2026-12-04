@@ -653,7 +653,13 @@ public class McpCallToolFilter(
         var lines = values.Take(MaxConfirmationArguments).Select(x => $"{x.Key}: {x.Value}");
         var others = values.Count - MaxConfirmationArguments;
 
-        return others > 0 ? lines.Append(others == 1 ? "and 1 more argument" : $"and {others} more arguments") : lines;
+        return others > 0 ? lines.Append(CountOtherArguments(others)) : lines;
+    }
+
+    // "and 1 more argument", "and 12 more arguments"
+    private static string CountOtherArguments(int count)
+    {
+        return count == 1 ? "and 1 more argument" : $"and {count} more arguments";
     }
 
     // The arguments as short texts, with [McpSensitive] values masked

@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Identity;
 using ModelContextProtocol;
 using Moq;
 using VirtoCommerce.MCP.Core.Extensions;
-using VirtoCommerce.MCP.Core.Services;
 using VirtoCommerce.MCP.Web.Services;
 using VirtoCommerce.Platform.Core.Security;
 using Xunit;
@@ -24,7 +23,7 @@ public class McpUserPrincipalFactoryTests
     private readonly Mock<UserManager<ApplicationUser>> _userManager =
         new(Mock.Of<IUserStore<ApplicationUser>>(), null, null, null, null, null, null, null, null);
 
-    private readonly IMcpUserPrincipalFactory _factory;
+    private readonly McpUserPrincipalFactory _factory;
 
     public McpUserPrincipalFactoryTests()
     {
