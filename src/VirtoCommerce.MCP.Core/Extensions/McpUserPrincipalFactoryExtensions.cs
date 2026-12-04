@@ -8,9 +8,8 @@ namespace VirtoCommerce.MCP.Core.Extensions;
 
 public static class McpUserPrincipalFactoryExtensions
 {
-    // The requester of an approved change that another user, the approver, approved and runs: the change then does only
-    // what both may do. Null without a requester, or when the approver requested the change: the approver's access alone
-    // decides. A requester who no longer exists or is locked out refuses the run with an McpException.
+    // The run of a change another user requested does only what both may do. Null without a requester, or when the
+    // approver requested the change: the approver's access alone decides.
     public static async Task<ClaimsPrincipal> CreateRequesterAsync(this IMcpUserPrincipalFactory factory, string requesterId, string approverId)
     {
         if (string.IsNullOrEmpty(requesterId) || requesterId.EqualsIgnoreCase(approverId))

@@ -8,8 +8,7 @@ using VirtoCommerce.Platform.Core.Security;
 namespace VirtoCommerce.MCP.Web.Services;
 
 // The principal of a platform user other than the one making the request, with the roles and permissions a sign-in
-// gives them: the requester of a pending change, whose access is checked again when the change is approved, and the
-// users of a job. Registered as IMcpUserPrincipalFactory (MCP.Core), which the toolsets' jobs take too.
+// gives them: the requester of a pending change, whose access is checked again when the change is approved.
 public class McpUserPrincipalFactory(
     Func<UserManager<ApplicationUser>> userManagerFactory,
     IUserClaimsPrincipalFactory<ApplicationUser> claimsPrincipalFactory)

@@ -48,9 +48,6 @@ public class McpFinding
 
     public string ObjectName { get; set; }
 
-    // The finding as another kind of finding, such as a module's row that adds fields of its own: every field of
-    // McpFinding, copied into a TFinding created through AbstractTypeFactory, so a solution's override of TFinding is the
-    // one created. The fields TFinding adds keep their defaults, for the module to set.
     public TFinding CopyAs<TFinding>()
         where TFinding : McpFinding
     {
@@ -71,10 +68,7 @@ public class McpFinding
         return copy;
     }
 
-    // The fix as a tool answers it: the finding's own fix, then the sentence that names the tool that fixes it, then the
-    // back-office screen with its link (WithLink). The tool is left out of a finding only a person can fix (ManualOnly),
-    // such as an empty secret. toolFix: a whole sentence, such as "Tool: pause_promotion.", or null when no tool fixes it;
-    // which tool, and how to say it, is the module's.
+    // toolFix: a whole sentence, such as "Tool: pause_promotion.", or null when no tool fixes the finding.
     public string GetFix(string toolFix, string screenLink)
     {
         var fix = new List<string>();

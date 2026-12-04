@@ -44,8 +44,7 @@ public class McpCallToolFilter(
     private const string ConfirmationStatePrefix = "mcp-confirm:";
     private const int MaxConfirmationArguments = 10;
 
-    // A list in the question shows this many of its items, or all of a list only a little longer (JoinShortened): a person
-    // reads the question at a glance.
+    // Fewer items than the shortening default: a person reads the question at a glance.
     private const int MaxConfirmationListItems = 3;
 
     private const string ConfirmationProtectorPurpose = "VirtoCommerce.MCP.Confirmation.v1";
@@ -646,8 +645,6 @@ public class McpCallToolFilter(
         return string.Join(Environment.NewLine, new[] { $"Run \"{title}\"?" }.Concat(ToArgumentLines(values)));
     }
 
-    // The first MaxConfirmationArguments arguments as "name: value" lines, then a line that counts the others, so the
-    // user knows the question does not show them all.
     private static IEnumerable<string> ToArgumentLines(IDictionary<string, string> values)
     {
         var lines = values.Take(MaxConfirmationArguments).Select(x => $"{x.Key}: {x.Value}");
@@ -656,7 +653,6 @@ public class McpCallToolFilter(
         return others > 0 ? lines.Append(CountOtherArguments(others)) : lines;
     }
 
-    // "and 1 more argument", "and 12 more arguments"
     private static string CountOtherArguments(int count)
     {
         return count == 1 ? "and 1 more argument" : $"and {count} more arguments";
@@ -670,8 +666,7 @@ public class McpCallToolFilter(
             : new Dictionary<string, string>(StringComparer.Ordinal);
     }
 
-    // The values of a JSON object of arguments as short texts, cut as McpShorteningExtensions cuts data: a list as its
-    // number of items and its first ones, any other value as its text or its JSON.
+    // The values of a JSON object of arguments as short texts
     private static Dictionary<string, string> ToShortTexts(string argumentsJson)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -688,8 +683,6 @@ public class McpCallToolFilter(
         return result;
     }
 
-    // "2,000 items: a1, a2, a3 and 1,997 more": the number of items, then the first MaxConfirmationListItems, each cut as a
-    // value is; a list of up to 3 and a half (4) items shows all of them.
     private static string ToShortListText(JsonArray list)
     {
         var count = list.Count == 1 ? "1 item" : string.Create(CultureInfo.InvariantCulture, $"{list.Count:N0} items");
@@ -697,7 +690,6 @@ public class McpCallToolFilter(
         return list.Count == 0 ? count : $"{count}: {list.Select(ToShortText).ToList().JoinShortened(MaxConfirmationListItems)}";
     }
 
-    // A text as it is, any other value as its JSON, cut by ShortenText
     private static string ToShortText(JsonNode value)
     {
         var text = value is JsonValue scalar && scalar.TryGetValue<string>(out var str) ? str : value?.ToJsonString(McpSerialization.Options) ?? "null";

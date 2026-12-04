@@ -13,22 +13,17 @@ namespace VirtoCommerce.MCP.Core;
 // read badly and cost tokens; the JSON is not put into an HTML page as it is.
 public static class McpSerialization
 {
-    // The words of System.Text.Json's refusal of a member the type does not have: "The JSON property 'colour' could not be
-    // mapped to any .NET member contained in type ...". It names the member in English only, so this is the one place that
-    // reads them.
+    // From System.Text.Json's "The JSON property 'colour' could not be mapped to any .NET member ...": the member is
+    // named only in this English text, so this is the one place that reads it.
     private const string UnmappedMemberText = "could not be mapped";
 
     private const char Quote = '\'';
 
     public static JsonSerializerOptions Options { get; } = CreateOptions();
 
-    // How a tool reads an object an agent sends, such as a section or a row: with the names of Options, and a field the
-    // object does not have is refused, not ignored, so a misspelled field never changes nothing silently. Read-only, as
-    // Options; TryGetUnmappedMember tells the refused field from the exception.
+    // A field the object does not have is refused, not ignored, so a misspelled field never silently does nothing.
     public static JsonSerializerOptions StrictOptions { get; } = CreateStrictOptions();
 
-    // Whether the exception refuses a member the type does not have (StrictOptions), and the member's name as the JSON
-    // writes it: "colour". The name is null when the message names none.
     public static bool TryGetUnmappedMember(JsonException exception, out string name)
     {
         name = null;

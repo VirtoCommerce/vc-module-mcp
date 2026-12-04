@@ -175,8 +175,7 @@ public class McpTrackedJobHandler(
         return value?.Length > MaxMessageLength ? value[..MaxMessageLength] : value;
     }
 
-    // Passes the progress of the module's handler to the admin UI and records it on the MCP job, at most every few seconds,
-    // with the result the handler sets.
+    // Passes the progress of the module's handler to the admin UI and records it on the MCP job, at most every few seconds.
     private sealed class TrackingContext(
         IJobExecutionContext inner,
         McpJob job,

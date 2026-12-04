@@ -216,9 +216,7 @@ public class McpApprovalTools(
         return !string.IsNullOrEmpty(userId) && string.Equals(change.RequestedByUserId, userId, StringComparison.OrdinalIgnoreCase);
     }
 
-    // The change as the approval tools answer it. Long arguments are shortened (IMcpJsonShortener), and the note before
-    // them says so, and where they are whole for the user: in Agent approvals only for an approver who may review the
-    // change, as the back office shows a change to no one else.
+    // Also CanReviewAsync: Agent approvals shows a change only to an approver who may review it.
     private async Task<object> ToDetailsAsync(RequestContext<CallToolRequestParams> requestContext, McpPendingChange change)
     {
         var user = requestContext.User;
