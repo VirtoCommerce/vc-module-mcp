@@ -69,7 +69,7 @@ public sealed class McpScopedEndpointTests : IAsyncLifetime
     private const string OtherEndpointPath = "/other";
 
     private static readonly string[] _readerTools = ["canceled_tool", "interrupted_tool", "read_tool", "static_tool"];
-    private static readonly string[] _writerTools = ["canceled_tool", "conditional_tool", "interrupted_tool", "read_tool", "static_tool", "submit_contact_tool", "submit_tool", "write_tool"];
+    private static readonly string[] _writerTools = ["canceled_tool", "conditional_tool", "interrupted_tool", "read_tool", "static_tool", "submit_contact_tool", "submit_list_tool", "submit_tool", "write_tool"];
     private static readonly string[] _policyPermissions = [McpPermissions.Approve, WritePermission, CategoryApprovePermission];
 
     private readonly ConcurrentBag<McpAuditEntry> _auditEntries = [];
@@ -314,9 +314,9 @@ public sealed class McpScopedEndpointTests : IAsyncLifetime
         Assert.Equal(McpAuditOutcome.Declined, Assert.Single(_auditEntries).Outcome);
     }
 
-    // A value that is not a text shows as JSON, with its characters as they are.
+    // A list shows its number of items and its items, with their characters as they are.
     [Fact]
-    public async Task ToolsCall_Should_DescribeTheCall_WithTheCharactersOfItsArguments()
+    public async Task ToolsCall_Should_DescribeAList_AsItsCountAndItems_WithTheirCharacters()
     {
         // Arrange
         string question = null;
@@ -331,7 +331,101 @@ public sealed class McpScopedEndpointTests : IAsyncLifetime
             cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.EndsWith($"{Environment.NewLine}folders: [\"Bücher & Hefte\"]", question);
+        Assert.EndsWith($"{Environment.NewLine}folders: 1 item: Bücher & Hefte", question);
+    }
+
+    // A list shows its number of items and its first 3, or all of up to 4, so a long one does not end in the middle of an
+    // item.
+    [Theory]
+    [InlineData(4, "4 items: f1, f2, f3, f4")]
+    [InlineData(5, "5 items: f1, f2, f3 and 2 more")]
+    [InlineData(2000, "2,000 items: f1, f2, f3 and 1,997 more")]
+    public async Task ToolsCall_Should_ShowAList_AsItsCountAndItsFirstItems_InTheQuestion(int count, string expected)
+    {
+        // Arrange
+        string question = null;
+        await using var client = await ConnectAsync(ConfirmScope, (request, _) =>
+        {
+            question = request.Message;
+            return ValueTask.FromResult(new ElicitResult { Action = "decline" });
+        });
+        var folders = Enumerable.Range(1, count).Select(x => $"f{x}").ToArray();
+
+        // Act
+        await client.CallToolAsync("archive_all", new Dictionary<string, object> { ["olderThanDays"] = 30, ["folders"] = folders },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.EndsWith($"{Environment.NewLine}folders: {expected}", question);
+    }
+
+    // Each item shown is cut as a value is: of more than 55 characters, its first 50 and "...".
+    [Fact]
+    public async Task ToolsCall_Should_CutALongItemOfAList_InTheQuestion()
+    {
+        // Arrange
+        string question = null;
+        await using var client = await ConnectAsync(ConfirmScope, (request, _) =>
+        {
+            question = request.Message;
+            return ValueTask.FromResult(new ElicitResult { Action = "decline" });
+        });
+        var longFolder = new string('f', 60);
+
+        // Act
+        await client.CallToolAsync("archive_all", new Dictionary<string, object> { ["olderThanDays"] = 30, ["folders"] = new[] { longFolder, "b" } },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.EndsWith($"{Environment.NewLine}folders: 2 items: {longFolder[..50]}..., b", question);
+    }
+
+    // A question without a message lists the first 10 arguments of the call, then counts the others.
+    [Fact]
+    public async Task ToolsCall_Should_ListTheFirst10Arguments_AndCountTheOthers_InTheQuestion()
+    {
+        // Arrange
+        string question = null;
+        await using var client = await ConnectAsync(ConfirmScope, (request, _) =>
+        {
+            question = request.Message;
+            return ValueTask.FromResult(new ElicitResult { Action = "decline" });
+        });
+        var arguments = new Dictionary<string, object> { ["draftId"] = "d1" };
+        foreach (var label in Enumerable.Range(1, 11))
+        {
+            arguments[$"l{label:00}"] = $"label {label}";
+        }
+
+        // Act
+        await client.CallToolAsync("label_draft", arguments, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        string[] expected = ["Run \"label_draft\"?", "draftId: d1", .. Enumerable.Range(1, 9).Select(x => $"l{x:00}: label {x}"), "and 2 more arguments"];
+        Assert.Equal(expected, question.Split(Environment.NewLine));
+    }
+
+    // An argument of up to 55 characters shows whole in the question; a longer one shows its first 50 and "...".
+    [Theory]
+    [InlineData(55, false)]
+    [InlineData(56, true)]
+    public async Task ToolsCall_Should_CutALongArgument_InTheQuestion(int length, bool cut)
+    {
+        // Arrange
+        string question = null;
+        await using var client = await ConnectAsync(ConfirmScope, (request, _) =>
+        {
+            question = request.Message;
+            return ValueTask.FromResult(new ElicitResult { Action = "decline" });
+        });
+        var draftId = string.Concat(Enumerable.Range(0, length).Select(x => (char)('a' + (x % 26))));
+
+        // Act
+        await client.CallToolAsync("delete_draft", new Dictionary<string, object> { ["draftId"] = draftId, ["email"] = "a@b.c" },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal($"Delete draft {(cut ? $"{draftId[..50]}..." : draftId)} of ***?", question);
     }
 
     [Fact]
@@ -1213,6 +1307,134 @@ public sealed class McpScopedEndpointTests : IAsyncLifetime
         Assert.Contains("***", Text(result));
     }
 
+    // Arguments of up to 16 KB come back as before: whole, and without a note.
+    [Fact]
+    public async Task GetPendingChange_Should_AnswerASmallChangeWhole_WithoutANote()
+    {
+        // Act
+        var result = await CallAsync(
+            Token(permissions: [McpPermissions.Approve]),
+            ToolsCall(ModuleConstants.ToolNames.GetPendingChange, new { change_id = StoredChange.Id }));
+
+        // Assert
+        Assert.False(IsError(result), Text(result));
+        var details = JsonNode.Parse(Text(result))!.AsObject();
+        Assert.Equal("""{"promotionId":"p2"}""", details["arguments"]!.ToJsonString());
+        Assert.False(details.ContainsKey("arguments_note"));
+    }
+
+    // Longer arguments show the first 20 items of a long list, and a note before them says what was shortened and where
+    // the arguments are whole.
+    [Fact]
+    public async Task GetPendingChange_Should_TruncateALongList_And_SayWhereTheArgumentsAreWhole()
+    {
+        // Act
+        var result = await CallAsync(
+            Token(permissions: [McpPermissions.Approve]),
+            ToolsCall(ModuleConstants.ToolNames.GetPendingChange, new { change_id = LongChange.Id }));
+
+        // Assert
+        Assert.False(IsError(result), Text(result));
+        var details = JsonNode.Parse(Text(result))!;
+        var promotionIds = details["arguments"]!["promotionIds"]!;
+        Assert.Equal((true, 2000, 20), (promotionIds["truncated"]!.GetValue<bool>(), promotionIds["items"]!.GetValue<int>(), promotionIds["first"]!.AsArray().Count));
+        var note = details["arguments_note"]!.GetValue<string>();
+        Assert.Contains("Lists of more than 30 items are replaced by their first 20, with \"truncated\": true and the list's length and number of items: promotionIds.", note);
+        Assert.EndsWith($" The approved run uses the stored arguments whole; you see them whole in {McpAdminShellLinks.ApprovalsScreen}.", note);
+        Assert.True(Text(result).IndexOf("\"arguments_note\"", StringComparison.Ordinal) < Text(result).IndexOf("\"arguments\"", StringComparison.Ordinal));
+    }
+
+    // A requester who is not an approver cannot open Agent approvals: the note does not send them there.
+    [Fact]
+    public async Task GetPendingChange_Should_NotNameAgentApprovals_To_ARequesterWhoIsNotAnApprover()
+    {
+        // Act
+        var result = await CallAsync(Token(user: LongChange.RequestedByUserId),
+            ToolsCall(ModuleConstants.ToolNames.GetPendingChange, new { change_id = LongChange.Id }));
+
+        // Assert
+        Assert.False(IsError(result), Text(result));
+        var note = JsonNode.Parse(Text(result))!["arguments_note"]!.GetValue<string>();
+        Assert.EndsWith(" The approved run uses the stored arguments whole.", note);
+        Assert.DoesNotContain("Agent approvals", note);
+    }
+
+    // Nor does it send an approver whom the scope's rules do not let review the change (McpApprovalService.CanReviewAsync),
+    // as Agent approvals does not show it to them: here its requester, who approves in the scope.
+    [Fact]
+    public async Task GetPendingChange_Should_NotNameAgentApprovals_To_AnApproverWhoMayNotReviewTheChange()
+    {
+        // Arrange
+        _approvalService
+            .Setup(x => x.CanReviewAsync(It.Is<ClaimsPrincipal>(user => user.GetUserId() == LongChange.RequestedByUserId), It.IsAny<McpPendingChange>()))
+            .ReturnsAsync(false);
+
+        // Act
+        var result = await CallAsync(Token(user: LongChange.RequestedByUserId, permissions: [McpPermissions.Approve]),
+            ToolsCall(ModuleConstants.ToolNames.GetPendingChange, new { change_id = LongChange.Id }));
+
+        // Assert
+        Assert.False(IsError(result), Text(result));
+        var note = JsonNode.Parse(Text(result))!["arguments_note"]!.GetValue<string>();
+        Assert.EndsWith(" The approved run uses the stored arguments whole.", note);
+        Assert.DoesNotContain("Agent approvals", note);
+    }
+
+    // The approved run gets the stored arguments whole; the answer shows them as get_pending_change does.
+    [Fact]
+    public async Task ApprovePendingChange_Should_RunTheWholeArguments_And_AnswerThemTruncated()
+    {
+        // Act
+        var result = await ConfirmedCallAsync(
+            Token(permissions: [McpPermissions.Approve, WritePermission]),
+            ToolsCall(ModuleConstants.ToolNames.ApprovePendingChange, new { change_id = LongChange.Id }));
+
+        // Assert
+        Assert.False(IsError(result), Text(result));
+        var completed = Assert.Single(_completedChanges);
+        Assert.Contains("activated 2000", completed.Result);
+        Assert.Equal(LongChange.Arguments, completed.Change.Arguments);
+        var details = JsonNode.Parse(Text(result))!;
+        Assert.Equal(20, details["arguments"]!["promotionIds"]!["first"]!.AsArray().Count);
+        Assert.EndsWith($" The approved run used the stored arguments whole; you see them whole in {McpAdminShellLinks.ApprovalsScreen}.",
+            details["arguments_note"]!.GetValue<string>());
+    }
+
+    // An approver who works through an assistant hears that the review saw a part of the arguments, before approving.
+    [Fact]
+    public async Task ToolsList_Should_TellTheAgent_ThatShortenedArgumentsAreAPartOfTheChange()
+    {
+        // Act
+        var result = await CallAsync(Token(permissions: [McpPermissions.Approve]), ToolsList());
+
+        // Assert
+        var tools = result["result"]!["tools"]!.AsArray();
+        var approve = tools.Single(x => x!["name"]!.GetValue<string>() == ModuleConstants.ToolNames.ApprovePendingChange)!["description"]!.GetValue<string>();
+        var get = tools.Single(x => x!["name"]!.GetValue<string>() == ModuleConstants.ToolNames.GetPendingChange)!["description"]!.GetValue<string>();
+        Assert.Contains("When get_pending_change answers with arguments_note, it shows only part of the arguments: tell the user so, " +
+            "and that an approver sees them whole in Agent approvals, before the user asks to approve.", approve);
+        Assert.Contains("Long arguments come shortened, as arguments_note then says: a long list shows its first items, and a long " +
+            "text ends with \"...\". The stored arguments stay whole.", get);
+
+        // Every user reads the description of get_pending_change, and only an approver can open Agent approvals: the note
+        // names it to an approver.
+        Assert.DoesNotContain("Agent approvals", get);
+    }
+
+    [Fact]
+    public async Task RejectPendingChange_Should_AnswerTheArgumentsTruncated()
+    {
+        // Act
+        var result = await CallAsync(Token(user: LongChange.RequestedByUserId),
+            ToolsCall(ModuleConstants.ToolNames.RejectPendingChange, new { change_id = LongChange.Id, reason = "Too many" }));
+
+        // Assert: the requester is not an approver, so the note does not name Agent approvals
+        Assert.False(IsError(result), Text(result));
+        var details = JsonNode.Parse(Text(result))!;
+        Assert.Equal(2000, details["arguments"]!["promotionIds"]!["items"]!.GetValue<int>());
+        Assert.EndsWith(" The stored arguments are kept whole.", details["arguments_note"]!.GetValue<string>());
+    }
+
     [Fact]
     public async Task ToolsList_Should_AnswerWithPlainJson_When_TheClientAcceptsJsonOnly()
     {
@@ -1390,6 +1612,62 @@ public sealed class McpScopedEndpointTests : IAsyncLifetime
         }
     }
 
+    // The result a job's handler recorded comes back as JSON; a job without one has no result.
+    [Fact]
+    public async Task GetJobStatus_Should_ReturnTheResult_Of_AJobThatRecordedOne()
+    {
+        // Arrange
+        AddJob("job-1", McpScopes.Admin, "user-1");
+        _jobs["job-1"].Result = "{\"created\":2,\"refused\":[{\"row\":3}]}";
+        AddJob("job-2", McpScopes.Admin, "user-1");
+
+        // Act
+        var withResult = await CallAsync(Token(), ToolsCall(ModuleConstants.ToolNames.GetJobStatus, new { job_id = "job-1" }));
+        var withoutResult = await CallAsync(Token(), ToolsCall(ModuleConstants.ToolNames.GetJobStatus, new { job_id = "job-2" }));
+
+        // Assert
+        Assert.Contains("\"result\":{\"created\":2,\"refused\":[{\"row\":3}]}", Text(withResult));
+        Assert.DoesNotContain("\"result_note\"", Text(withResult));
+        Assert.DoesNotContain("\"result\"", Text(withoutResult));
+    }
+
+    // A result longer than 16 KB comes back shortened as the approval tools shorten arguments, with result_note before it.
+    [Fact]
+    public async Task GetJobStatus_Should_ShortenALongResult_With_ANoteBeforeIt()
+    {
+        // Arrange: a job that refused 2,000 rows
+        AddJob("job-1", McpScopes.Admin, "user-1");
+        var refused = string.Join(",", Enumerable.Range(1, 2000).Select(x => $"{{\"row\":{x},\"sku\":\"SKU-{x:0000}\"}}"));
+        var stored = $"{{\"created\":3,\"refused\":[{refused}]}}";
+        _jobs["job-1"].Result = stored;
+
+        // Act
+        var result = await CallAsync(Token(), ToolsCall(ModuleConstants.ToolNames.GetJobStatus, new { job_id = "job-1" }));
+
+        // Assert
+        Assert.False(IsError(result), Text(result));
+        var status = JsonNode.Parse(Text(result))!;
+        Assert.Equal((3, 2000, 20), (status["result"]!["created"]!.GetValue<int>(), status["result"]!["refused"]!["items"]!.GetValue<int>(),
+            status["result"]!["refused"]!["first"]!.AsArray().Count));
+        Assert.Contains("Lists of more than 30 items are replaced by their first 20, with \"truncated\": true and the list's length and number of items: refused.",
+            status["result_note"]!.GetValue<string>());
+        Assert.True(Text(result).IndexOf("\"result_note\"", StringComparison.Ordinal) < Text(result).IndexOf("\"result\"", StringComparison.Ordinal));
+        Assert.Equal(stored, _jobs["job-1"].Result);
+    }
+
+    // The agent learns from the tool's description that a long result comes shortened.
+    [Fact]
+    public async Task ToolsList_Should_TellTheAgent_ThatALongJobResultComesShortened()
+    {
+        // Act
+        var result = await CallAsync(Token(), ToolsList());
+
+        // Assert
+        var description = result["result"]!["tools"]!.AsArray()
+            .Single(x => x!["name"]!.GetValue<string>() == ModuleConstants.ToolNames.GetJobStatus)!["description"]!.GetValue<string>();
+        Assert.Contains("A long result comes shortened, as result_note then says: a long list shows its first items, and a long text ends with \"...\".", description);
+    }
+
     [Theory]
     [InlineData(10, false)]
     [InlineData(500, true)]
@@ -1514,6 +1792,51 @@ public sealed class McpScopedEndpointTests : IAsyncLifetime
         // Assert
         Assert.Contains("Tool: submit_tool", question);
         Assert.Contains("promotionId: p2", question);
+        Assert.Equal(0, TestTools.Executions);
+    }
+
+    // A long list of the change shows its number of items and its first 3 in the confirmation.
+    [Fact]
+    public async Task ApprovePendingChange_Should_ShowALongList_AsItsCountAndItsFirstItems_InTheConfirmation()
+    {
+        // Arrange
+        string question = null;
+        await using var client = await ConnectAsync(McpScopes.Admin, (request, _) =>
+        {
+            question = request.Message;
+            return ValueTask.FromResult(new ElicitResult { Action = "decline" });
+        }, Token(permissions: [McpPermissions.Approve, WritePermission]));
+
+        // Act
+        await client.CallToolAsync(ModuleConstants.ToolNames.ApprovePendingChange, new Dictionary<string, object> { ["change_id"] = LongChange.Id },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.EndsWith($"{Environment.NewLine}promotionIds: 2,000 items: promotion-0001, promotion-0002, promotion-0003 and 1,997 more", question);
+    }
+
+    // The confirmation lists the first 10 arguments of the change, an object as its JSON with its characters as they are,
+    // then counts the others.
+    [Fact]
+    public async Task ApprovePendingChange_Should_ListTheFirst10Arguments_AndCountTheOthers_InTheConfirmation()
+    {
+        // Arrange
+        string question = null;
+        await using var client = await ConnectAsync(McpScopes.Admin, (request, _) =>
+        {
+            question = request.Message;
+            return ValueTask.FromResult(new ElicitResult { Action = "decline" });
+        }, Token(permissions: [McpPermissions.Approve, WritePermission]));
+
+        // Act
+        await client.CallToolAsync(ModuleConstants.ToolNames.ApprovePendingChange, new Dictionary<string, object> { ["change_id"] = WideChange.Id },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: the question, the tool, the requester, 10 arguments and the count of the others
+        var lines = question.Split(Environment.NewLine);
+        Assert.Equal(14, lines.Length);
+        Assert.Equal("schedule: {\"from\":\"2026-12-01\",\"note\":\"Bücher & Hefte\"}", lines[3]);
+        Assert.Equal(("a10: v10", "and 2 more arguments"), (lines[^2], lines[^1]));
         Assert.Equal(0, TestTools.Executions);
     }
 
@@ -1679,10 +2002,11 @@ public sealed class McpScopedEndpointTests : IAsyncLifetime
         services.AddTransient<McpAuditWriter>();
         services.AddTransient<IMcpToolAvailabilityService>(_ => new PerUserToolAvailabilityService(_settingsManager.Object, _toolSwitchedOffForUsers));
         services.AddTransient<McpPendingChangeExecutor>();
-        services.AddTransient<McpUserPrincipalFactory>(_ => new TestUserPrincipalFactory(CreateUserPrincipal));
+        services.AddTransient<IMcpUserPrincipalFactory>(_ => new TestUserPrincipalFactory(CreateUserPrincipal));
         services.AddScoped<McpCallToolFilter>();
         services.AddTransient<IMcpLinkResolver, McpLinkResolver>();
         services.AddTransient<McpAdminShellLinks>();
+        services.AddTransient<IMcpJsonShortener, McpJsonShortener>();
         services.AddSingleton(CreateAdminUIAppService());
         services.AddSingleton(Mock.Of<IOpenIddictTokenManager>());
         services.AddSingleton(_settingsManager.Object);
@@ -1915,7 +2239,15 @@ public sealed class McpScopedEndpointTests : IAsyncLifetime
 
     private static McpPendingChange CategoryChange { get; } = CreateCategoryChange();
 
-    private static McpPendingChange[] StoredChanges => [StoredChange, CanceledChange, SensitiveChange, PreviewChange, CategoryChange];
+    // A change of 2,000 promotions: its arguments are longer than the approval tools show whole.
+    private static McpPendingChange LongChange { get; } = CreateStoredChange("change-7", "submit_list_tool",
+        $"{{\"promotionIds\":[{string.Join(",", Enumerable.Range(1, 2000).Select(x => $"\"promotion-{x:0000}\""))}]}}");
+
+    // A change of 12 arguments, the first an object: more than the confirmation lists.
+    private static McpPendingChange WideChange { get; } = CreateStoredChange("change-8", "submit_tool",
+        $"{{\"schedule\":{{\"from\":\"2026-12-01\",\"note\":\"Bücher & Hefte\"}},{string.Join(",", Enumerable.Range(2, 11).Select(x => $"\"a{x:00}\":\"v{x:00}\""))}}}");
+
+    private static McpPendingChange[] StoredChanges => [StoredChange, CanceledChange, SensitiveChange, PreviewChange, CategoryChange, LongChange, WideChange];
 
     private static McpPendingChange CreateCategoryChange()
     {
@@ -2121,9 +2453,9 @@ public sealed class McpScopedEndpointTests : IAsyncLifetime
         }
     }
 
-    private sealed class TestUserPrincipalFactory(Func<string, ClaimsPrincipal> create) : McpUserPrincipalFactory(null, null)
+    private sealed class TestUserPrincipalFactory(Func<string, ClaimsPrincipal> create) : IMcpUserPrincipalFactory
     {
-        public override Task<ClaimsPrincipal> CreateAsync(string userId) => Task.FromResult(create(userId));
+        public Task<ClaimsPrincipal> CreateAsync(string userId) => Task.FromResult(create(userId));
     }
 
     // The agent's client application is the one registered for an MCP resource
@@ -2302,6 +2634,21 @@ public sealed class McpScopedEndpointTests : IAsyncLifetime
             Interlocked.Increment(ref _executions);
             return $"activated {promotionId}";
         }
+
+        [McpServerTool(Name = "submit_list_tool"), Description("Activates many promotions after approval.")]
+        [Authorize(WritePermission)]
+        [McpRequiresApproval]
+        public static string SubmitListTool(string[] promotionIds, bool dryRun = false)
+        {
+            if (dryRun)
+            {
+                Interlocked.Increment(ref _dryRuns);
+                return $"would activate {promotionIds.Length}";
+            }
+
+            Interlocked.Increment(ref _executions);
+            return $"activated {promotionIds.Length}";
+        }
     }
 
     [McpServerToolType]
@@ -2367,6 +2714,16 @@ public sealed class McpScopedEndpointTests : IAsyncLifetime
         {
             Interlocked.Increment(ref _executions);
             return $"archived {olderThanDays}";
+        }
+
+        // More arguments than a question lists.
+        [McpServerTool(Name = "label_draft"), Description("Labels a draft.")]
+        [McpRequiresConfirmation]
+        public static string LabelDraft(string draftId, string l01 = null, string l02 = null, string l03 = null, string l04 = null, string l05 = null,
+            string l06 = null, string l07 = null, string l08 = null, string l09 = null, string l10 = null, string l11 = null)
+        {
+            Interlocked.Increment(ref _executions);
+            return $"labeled {draftId}";
         }
     }
 

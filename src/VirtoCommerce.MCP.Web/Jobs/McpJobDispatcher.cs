@@ -44,7 +44,7 @@ public class McpJobDispatcher(
         job.ToolName = context.Params?.Name ?? handlerType.Name;
         job.Title = Truncate(request.Title ?? job.ToolName, MaxTitleLength);
         job.TotalCount = request.TotalCount;
-        job.Preview = request.Preview != null ? System.Text.Json.JsonSerializer.Serialize(request.Preview, McpJsonUtilities.DefaultOptions) : null;
+        job.Preview = request.Preview != null ? System.Text.Json.JsonSerializer.Serialize(request.Preview, McpSerialization.Options) : null;
         job.UserId = context.User?.GetUserId();
         job.UserName = context.User?.GetUserName();
         job.PendingChangeId = context.GetExecutedPendingChangeId();

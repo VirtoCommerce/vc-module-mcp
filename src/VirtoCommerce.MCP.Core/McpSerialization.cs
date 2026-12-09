@@ -1,5 +1,7 @@
+using System;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using ModelContextProtocol;
 
 namespace VirtoCommerce.MCP.Core;
@@ -11,7 +13,39 @@ namespace VirtoCommerce.MCP.Core;
 // read badly and cost tokens; the JSON is not put into an HTML page as it is.
 public static class McpSerialization
 {
+    // From System.Text.Json's "The JSON property 'colour' could not be mapped to any .NET member ...": the member is
+    // named only in this English text, so this is the one place that reads it.
+    private const string UnmappedMemberText = "could not be mapped";
+
+    private const char Quote = '\'';
+
     public static JsonSerializerOptions Options { get; } = CreateOptions();
+
+    // A field the object does not have is refused, not ignored, so a misspelled field never silently does nothing.
+    public static JsonSerializerOptions StrictOptions { get; } = CreateStrictOptions();
+
+    public static bool TryGetUnmappedMember(JsonException exception, out string name)
+    {
+        name = null;
+        var message = exception?.Message;
+        var textIndex = message?.IndexOf(UnmappedMemberText, StringComparison.Ordinal) ?? -1;
+
+        if (textIndex < 0)
+        {
+            return false;
+        }
+
+        // The name is quoted before the text, and may hold a quote itself: from the first quote to the last one before it.
+        var start = message.IndexOf(Quote);
+        var end = message.LastIndexOf(Quote, textIndex);
+
+        if (start >= 0 && end > start)
+        {
+            name = message[(start + 1)..end];
+        }
+
+        return true;
+    }
 
     private static JsonSerializerOptions CreateOptions()
     {
@@ -19,6 +53,17 @@ public static class McpSerialization
         {
             PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
             Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        };
+        options.MakeReadOnly();
+
+        return options;
+    }
+
+    private static JsonSerializerOptions CreateStrictOptions()
+    {
+        var options = new JsonSerializerOptions(Options)
+        {
+            UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         };
         options.MakeReadOnly();
 

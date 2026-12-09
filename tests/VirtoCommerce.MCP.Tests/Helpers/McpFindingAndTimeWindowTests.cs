@@ -4,6 +4,7 @@ using System.Text.Json;
 using ModelContextProtocol;
 using VirtoCommerce.MCP.Core;
 using VirtoCommerce.MCP.Core.Models;
+using VirtoCommerce.Platform.Core.Common;
 using Xunit;
 
 namespace VirtoCommerce.MCP.Tests.Helpers;
@@ -11,6 +12,8 @@ namespace VirtoCommerce.MCP.Tests.Helpers;
 [Trait("Category", "Unit")]
 public class McpFindingTests
 {
+    private const string Link = "https://admin.example.com/#!/workspace/marketing";
+
     private static readonly McpFinding[] _findings =
     [
         new() { Id = "a", Severity = McpFindingSeverities.Info },
@@ -75,6 +78,71 @@ public class McpFindingTests
         Assert.DoesNotContain("manual_only", unset);
         Assert.True(document.RootElement.GetProperty("manual_only").GetBoolean());
     }
+
+    // Every field of the finding reaches the copy, so a field McpFinding gains is not left behind; the fields the row adds
+    // keep their defaults.
+    [Fact]
+    public void CopyAs_CopiesEveryFieldOfTheFinding_IntoTheRow()
+    {
+        var finding = new McpFinding();
+        var properties = typeof(McpFinding).GetProperties().Where(x => x.CanWrite).ToList();
+        foreach (var property in properties)
+        {
+            property.SetValue(finding, property.PropertyType == typeof(bool) ? true : $"{property.Name} value");
+        }
+
+        var row = finding.CopyAs<RowFinding>();
+
+        Assert.All(properties, property => Assert.Equal(property.GetValue(finding), property.GetValue(row)));
+        Assert.Null(row.Sku);
+    }
+
+    // The row is created through AbstractTypeFactory, so the type a solution puts in place of the row is the one created.
+    [Fact]
+    public void CopyAs_CreatesTheTypeThatOverridesTheRow()
+    {
+        AbstractTypeFactory<OverriddenRowFinding>.OverrideType<OverriddenRowFinding, SolutionRowFinding>();
+
+        var row = new McpFinding { Id = "a" }.CopyAs<OverriddenRowFinding>();
+
+        Assert.Equal("a", Assert.IsType<SolutionRowFinding>(row).Id);
+    }
+
+    // The fix as the tools answer it: the finding's own fix, the tool's sentence, then the screen with its link. A finding
+    // only a person can fix names no tool.
+    [Theory]
+    [InlineData(false, "Fill it. Tool: pause_promotion. Back office: Marketing > Promotions (" + Link + ").")]
+    [InlineData(true, "Fill it. Back office: Marketing > Promotions (" + Link + ").")]
+    public void GetFix_NamesTheTool_UnlessOnlyAPersonCanFixTheFinding(bool manualOnly, string expected)
+    {
+        var finding = new McpFinding { Fix = "Fill it.", Screen = "Marketing > Promotions", ManualOnly = manualOnly };
+
+        Assert.Equal(expected, finding.GetFix("Tool: pause_promotion.", Link));
+    }
+
+    // What is missing is left out: the finding's own fix, the tool, the screen, or its link.
+    [Theory]
+    [InlineData(null, "Tool: pause_promotion.", "Marketing > Promotions", Link, "Tool: pause_promotion. Back office: Marketing > Promotions (" + Link + ").")]
+    [InlineData("Fill it.", null, "Marketing > Promotions", Link, "Fill it. Back office: Marketing > Promotions (" + Link + ").")]
+    [InlineData("Fill it.", "Tool: pause_promotion.", null, Link, "Fill it. Tool: pause_promotion.")]
+    [InlineData("Fill it.", null, "Marketing > Promotions", null, "Fill it. Back office: Marketing > Promotions.")]
+    [InlineData(null, null, null, Link, "")]
+    public void GetFix_LeavesOutWhatIsMissing(string fix, string toolFix, string screen, string link, string expected)
+    {
+        var finding = new McpFinding { Fix = fix, Screen = screen };
+
+        Assert.Equal(expected, finding.GetFix(toolFix, link));
+    }
+
+    // A module's row: the finding and a field of its own.
+    private sealed class RowFinding : McpFinding
+    {
+        public string Sku { get; set; }
+    }
+
+    private class OverriddenRowFinding : McpFinding;
+
+    private sealed class SolutionRowFinding : OverriddenRowFinding;
 }
 
 [Trait("Category", "Unit")]

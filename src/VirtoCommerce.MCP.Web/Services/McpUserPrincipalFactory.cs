@@ -2,6 +2,7 @@ using System;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Identity;
+using VirtoCommerce.MCP.Core.Services;
 using VirtoCommerce.Platform.Core.Security;
 
 namespace VirtoCommerce.MCP.Web.Services;
@@ -11,6 +12,7 @@ namespace VirtoCommerce.MCP.Web.Services;
 public class McpUserPrincipalFactory(
     Func<UserManager<ApplicationUser>> userManagerFactory,
     IUserClaimsPrincipalFactory<ApplicationUser> claimsPrincipalFactory)
+    : IMcpUserPrincipalFactory
 {
     // Null when the user does not exist or is locked out.
     public virtual async Task<ClaimsPrincipal> CreateAsync(string userId)
