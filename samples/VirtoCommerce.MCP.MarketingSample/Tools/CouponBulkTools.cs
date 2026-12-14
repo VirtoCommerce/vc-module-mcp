@@ -23,6 +23,7 @@ namespace VirtoCommerce.MCP.MarketingSample.Tools;
 [McpServerToolType]
 [McpScope(McpScopes.Admin)]
 [McpPermission(MarketingSampleConstants.UpdatePermission, MarketingSampleConstants.ReadPermission)]
+[McpRequiresBackgroundJobs]
 public partial class CouponBulkTools(
     MarketingDemoStore store,
     MarketingAccess access,

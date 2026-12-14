@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Server;
 using VirtoCommerce.MCP.Core.Attributes;
 using VirtoCommerce.MCP.Core.Extensions;
+using VirtoCommerce.MCP.Core.Services;
 
 namespace VirtoCommerce.MCP.Testing;
 
@@ -179,6 +180,12 @@ public static partial class McpToolsetConventions
             yield return Violation(McpConventionRules.Paging, name, "A list tool takes int? take and int? skip and returns the total (McpPage<T>), so no answer is cut off silently.");
         }
 
+        if (TakesJobDispatcher(method) && !tool.Metadata.OfType<McpRequiresBackgroundJobsAttribute>().Any())
+        {
+            yield return Violation(McpConventionRules.BackgroundJobs, name, "The tool takes IMcpJobDispatcher: add [McpRequiresBackgroundJobs] to it, or to its class when every " +
+                "tool of the class starts jobs, so Agent setup reports a platform without VirtoCommerce.BackgroundJobs. A tool that starts no job belongs in a class without the dispatcher.");
+        }
+
         foreach (var violation in CheckApprovalCondition(tool, name))
         {
             yield return violation;
@@ -231,6 +238,15 @@ public static partial class McpToolsetConventions
             .GroupBy(x => (x.Scope, x.Tool.ProtocolTool.Name))
             .Where(x => x.Count() > 1)
             .Select(x => Violation(McpConventionRules.UniqueName, x.Key.Name, $"{x.Count()} tools are named '{x.Key.Name}' in scope '{x.Key.Scope}'; the MCP module serves only one."));
+    }
+
+    // The tool method or its class takes the dispatcher of background jobs.
+    private static bool TakesJobDispatcher(MethodInfo method)
+    {
+        var toolType = method.ReflectedType ?? method.DeclaringType;
+
+        return method.GetParameters().Any(x => x.ParameterType == typeof(IMcpJobDispatcher)) ||
+               toolType?.GetConstructors().Any(x => x.GetParameters().Any(parameter => parameter.ParameterType == typeof(IMcpJobDispatcher))) == true;
     }
 
     private static bool HasIntArgument(ParameterInfo[] parameters, string name)
@@ -316,6 +332,9 @@ public static class McpConventionRules
 
     // The {argument} placeholders of [McpRequiresConfirmation] are arguments.
     public const string ConfirmationMessage = "confirmation-message";
+
+    // A tool that takes IMcpJobDispatcher is marked [McpRequiresBackgroundJobs].
+    public const string BackgroundJobs = "background-jobs";
 }
 
 public sealed record McpConventionViolation(string Rule, string ToolName, string Message)

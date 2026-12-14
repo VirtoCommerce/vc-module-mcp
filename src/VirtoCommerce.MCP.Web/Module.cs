@@ -15,6 +15,7 @@ using VirtoCommerce.MCP.Core;
 using VirtoCommerce.MCP.Core.Attributes;
 using VirtoCommerce.MCP.Core.Extensions;
 using VirtoCommerce.MCP.Core.Models;
+using VirtoCommerce.MCP.Core.Roles;
 using VirtoCommerce.MCP.Core.Services;
 using VirtoCommerce.MCP.Data.BackgroundJobs;
 using VirtoCommerce.MCP.Data.MySql;
@@ -48,6 +49,7 @@ public class Module : IModule, IHasConfiguration
         AddOptions(serviceCollection);
         AddServices(serviceCollection);
         AddScopes(serviceCollection);
+        AddRoles(serviceCollection);
 
         serviceCollection.AddRecurringJob<McpCleanupJob, McpCleanupJobPayload>(schedule => schedule
             .WithId(ModuleConstants.Jobs.CleanupJobId)
@@ -131,6 +133,7 @@ public class Module : IModule, IHasConfiguration
         serviceCollection.AddTransient<McpSettingsService>();
         serviceCollection.AddTransient<McpAdminShellLinks>();
         serviceCollection.AddTransient<IMcpJsonShortener, McpJsonShortener>();
+        serviceCollection.AddTransient<IMcpRoleAssembler, McpRoleAssembler>();
         serviceCollection.AddMcpSettingRules();
         serviceCollection.AddScoped<McpCallToolFilter>();
         serviceCollection.AddHttpContextAccessor();
@@ -149,6 +152,28 @@ public class Module : IModule, IHasConfiguration
             RequireAuthenticatedUser = true,
             ApprovalPermission = ModuleConstants.Security.Permissions.Approve,
             AllowSelfRegisteredClients = true,
+        });
+    }
+
+    // The people who approve agents' changes. An approved change runs as its approver, so an approver also holds the role of
+    // the change's toolset, such as the store administrator.
+    private static void AddRoles(IServiceCollection serviceCollection)
+    {
+        serviceCollection.AddMcpRole(new McpRole
+        {
+            Id = ModuleConstants.Roles.AgentApprover,
+            ModuleId = ModuleConstants.ModuleId,
+            Name = "Agent approver",
+            Description = "Reviews the changes AI agents submit for approval, and approves or rejects them. An approved change runs as its " +
+                "approver, so an approver also needs the role of the change's toolset, such as Store administrator.",
+            Permissions =
+            [
+                new McpRolePermission
+                {
+                    Name = ModuleConstants.Security.Permissions.Approve,
+                    Reason = "Agent approvals and the approval tools: review, approve and reject the changes agents submit.",
+                },
+            ],
         });
     }
 

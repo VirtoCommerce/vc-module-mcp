@@ -5,7 +5,15 @@ namespace VirtoCommerce.MCP.Core;
 
 public static class ModuleConstants
 {
+    public const string ModuleId = "VirtoCommerce.MCP";
+
     public const string ConfigurationSection = "MCP";
+
+    // The roles this module declares for Agent setup (McpRole.Id).
+    public static class Roles
+    {
+        public const string AgentApprover = "agent-approver";
+    }
 
     public static class Security
     {

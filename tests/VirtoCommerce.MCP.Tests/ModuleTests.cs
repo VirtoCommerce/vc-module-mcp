@@ -8,6 +8,7 @@ using ModelContextProtocol.Server;
 using VirtoCommerce.MCP.Core;
 using VirtoCommerce.MCP.Core.Extensions;
 using VirtoCommerce.MCP.Core.Models;
+using VirtoCommerce.MCP.Core.Roles;
 using VirtoCommerce.MCP.Core.Services;
 using VirtoCommerce.MCP.Web;
 using VirtoCommerce.MCP.Web.Filters;
@@ -27,6 +28,7 @@ public class ModuleTests
     [InlineData(typeof(IMcpLinkResolver), ServiceLifetime.Transient)]
     [InlineData(typeof(IMcpJsonShortener), ServiceLifetime.Transient)]
     [InlineData(typeof(IMcpUserPrincipalFactory), ServiceLifetime.Transient)]
+    [InlineData(typeof(IMcpRoleAssembler), ServiceLifetime.Transient)]
     public void Initialize_Should_RegisterServicesWithTheExpectedLifetime(Type serviceType, ServiceLifetime lifetime)
     {
         // Act
@@ -48,6 +50,25 @@ public class ModuleTests
         // Assert
         Assert.Contains(ModuleConstants.ToolNames.SearchSettings, names);
         Assert.Contains(ModuleConstants.ToolNames.ExplainSetting, names);
+    }
+
+    // The people who approve agents' changes get mcp:approve alone; an approver also holds the toolset's own role.
+    [Fact]
+    public void Initialize_Should_DeclareTheAgentApprover_WithTheApprovePermissionAlone()
+    {
+        // Arrange
+        using var serviceProvider = Initialize().BuildServiceProvider();
+
+        // Act
+        var role = serviceProvider.GetRequiredService<IMcpRoleAssembler>().GetRole(ModuleConstants.Roles.AgentApprover);
+
+        // Assert
+        Assert.Equal("Agent approver", role.Role.Name);
+        Assert.Equal(ModuleConstants.ModuleId, role.Role.ModuleId);
+        Assert.Equal(McpScopes.Admin, role.Role.ScopeName);
+        Assert.Equal([ModuleConstants.Security.Permissions.Approve], role.GetPermissionNames());
+        Assert.False(string.IsNullOrWhiteSpace(role.Role.Description));
+        Assert.False(string.IsNullOrWhiteSpace(role.Permissions.Single().Reason));
     }
 
     [Fact]

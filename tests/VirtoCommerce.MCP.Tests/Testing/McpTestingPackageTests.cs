@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using VirtoCommerce.MCP.Core.Extensions;
 using VirtoCommerce.MCP.Core.Models;
+using VirtoCommerce.MCP.Core.Roles;
 using VirtoCommerce.MCP.Core.Services;
 using VirtoCommerce.MCP.Testing;
 using Xunit;
@@ -201,6 +202,32 @@ public sealed class McpToolHarnessTests : IAsyncDisposable
         Assert.Equal(McpToolCallOutcome.NotFound, result.Outcome);
     }
 
+    // A role holds what every registered module gives it, and a user with its permissions sees what the role opens.
+    [Fact]
+    public async Task GetRolePermissions_AssemblesTheRoleFromTheRegisteredModules()
+    {
+        await using var harness = McpToolHarness.Create(
+            services => services.AddMcpTools<FixtureTools>(),
+            services => services
+                .AddSingleton(_store)
+                .AddMcpRole(new McpRole { Id = "item-manager", ModuleId = "Fixture.Items", Permissions = [new McpRolePermission { Name = FixtureTools.ReadPermission }] })
+                .AddMcpRolePermissions("item-manager", "Fixture.Updates", new McpRolePermission { Name = FixtureTools.UpdatePermission }),
+            scope: null);
+
+        var permissions = harness.GetRolePermissions("item-manager");
+
+        Assert.Equal([FixtureTools.ReadPermission, FixtureTools.UpdatePermission], permissions);
+        Assert.Equal(harness.GetVisibleToolNames(_writer), harness.GetVisibleToolNames(McpTestUser.WithPermissions("item-manager", permissions)));
+    }
+
+    [Fact]
+    public void GetRolePermissions_ARoleNoModuleDeclares_Throws()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => _harness.GetRolePermissions("item-manager"));
+
+        Assert.Contains("AddMcpRole", exception.Message);
+    }
+
     [Fact]
     public void McpTestUser_ScopedPermission_IsReadByTheMcpModule()
     {
@@ -238,6 +265,22 @@ public class McpToolsetConventionsTests
         Assert.Contains(("wipe_things", McpConventionRules.Safeguard), found);
         Assert.Contains(("grant_things", McpConventionRules.ApprovalCondition), found);
         Assert.Contains(("grant_things", McpConventionRules.ConfirmationMessage), found);
+    }
+
+    [Fact]
+    public void Check_FindsABulkToolWithoutTheMark_ThroughItsClassOrItsArgument()
+    {
+        var violations = McpToolsetConventions.Check([typeof(UnmarkedJobTools), typeof(UnmarkedParameterJobTools)]);
+
+        Assert.Equal(
+            [("export_things", McpConventionRules.BackgroundJobs), ("import_things", McpConventionRules.BackgroundJobs)],
+            violations.Select(x => (x.ToolName, x.Rule)));
+    }
+
+    [Fact]
+    public void Check_AcceptsABulkToolMarkedOnItsClassOrItsMethod()
+    {
+        Assert.Empty(McpToolsetConventions.Check([typeof(FixtureJobTools), typeof(FixtureMethodJobTools)]));
     }
 
     [Fact]

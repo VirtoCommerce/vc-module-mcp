@@ -182,3 +182,53 @@ public static class DuplicateTools
     [McpAnyUser]
     public static string SearchItems([Description("Skip.")] int? skip = null, [Description("Take.")] int? take = null) => "x";
 }
+
+// Bulk tools that start background jobs, marked on the class.
+[McpServerToolType]
+[McpScope(McpScopes.Admin)]
+[McpRequiresBackgroundJobs]
+public sealed class FixtureJobTools(IMcpJobDispatcher jobDispatcher)
+{
+    [McpServerTool(Name = "export_items", ReadOnly = false, Destructive = false, Idempotent = false)]
+    [Description("Export the items by a background job.")]
+    [Authorize(FixtureTools.ReadPermission)]
+    public Task<McpJobHandle> ExportItems(RequestContext<CallToolRequestParams> context, [Description("Preview only.")] bool dryRun = false) =>
+        jobDispatcher.EnqueueAsync<FixtureStore>(context, new { dryRun }, new McpJobRequest { Title = "Export the items" });
+}
+
+// A bulk tool that takes the dispatcher as an argument, marked on the method.
+[McpServerToolType]
+[McpScope(McpScopes.Admin)]
+public static class FixtureMethodJobTools
+{
+    [McpServerTool(Name = "import_items", ReadOnly = false, Destructive = false, Idempotent = false)]
+    [Description("Import items by a background job.")]
+    [Authorize(FixtureTools.UpdatePermission)]
+    [McpRequiresBackgroundJobs]
+    public static Task<McpJobHandle> ImportItems(RequestContext<CallToolRequestParams> context, IMcpJobDispatcher jobDispatcher, [Description("Preview only.")] bool dryRun = false) =>
+        jobDispatcher.EnqueueAsync<FixtureStore>(context, new { dryRun }, new McpJobRequest { Title = "Import items" });
+}
+
+// A bulk tool whose class takes the dispatcher, without [McpRequiresBackgroundJobs].
+[McpServerToolType]
+[McpScope(McpScopes.Admin)]
+public sealed class UnmarkedJobTools(IMcpJobDispatcher jobDispatcher)
+{
+    [McpServerTool(Name = "export_things", ReadOnly = false, Destructive = false, Idempotent = false)]
+    [Description("Export things by a background job.")]
+    [McpAnyUser]
+    public Task<McpJobHandle> ExportThings(RequestContext<CallToolRequestParams> context, bool dryRun = false) =>
+        jobDispatcher.EnqueueAsync<FixtureStore>(context, new { dryRun }, new McpJobRequest { Title = "Export things" });
+}
+
+// A bulk tool that takes the dispatcher as an argument, without [McpRequiresBackgroundJobs].
+[McpServerToolType]
+[McpScope(McpScopes.Admin)]
+public static class UnmarkedParameterJobTools
+{
+    [McpServerTool(Name = "import_things", ReadOnly = false, Destructive = false, Idempotent = false)]
+    [Description("Import things by a background job.")]
+    [McpAnyUser]
+    public static Task<McpJobHandle> ImportThings(RequestContext<CallToolRequestParams> context, IMcpJobDispatcher jobDispatcher, bool dryRun = false) =>
+        jobDispatcher.EnqueueAsync<FixtureStore>(context, new { dryRun }, new McpJobRequest { Title = "Import things" });
+}
