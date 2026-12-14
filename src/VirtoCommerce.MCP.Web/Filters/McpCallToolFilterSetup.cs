@@ -1,4 +1,4 @@
-using System.Linq;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
@@ -7,7 +7,6 @@ using Microsoft.Extensions.Options;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
-using VirtoCommerce.MCP.Core.Attributes;
 using VirtoCommerce.MCP.Core.Extensions;
 using VirtoCommerce.MCP.Core.Models;
 using VirtoCommerce.MCP.Web.Services;
@@ -69,7 +68,8 @@ public class McpCallToolFilterSetup : IPostConfigureOptions<McpServerOptions>
     }
 #pragma warning restore MCPEXP002
 
-    // Hides the tools whose [McpPermission] the user does not have, as the SDK does for [Authorize].
+    // Lists only the tools the user may see (McpToolAuthorizationService.IsListedAsync): the SDK leaves out the tools whose
+    // [Authorize] the user lacks, and this the ones whose [McpPermission] or approver role the user lacks.
     private static async ValueTask<ListToolsResult> ListToolsAsync(
         McpRequestHandler<ListToolsRequestParams, ListToolsResult> next,
         RequestContext<ListToolsRequestParams> context,
@@ -83,12 +83,19 @@ public class McpCallToolFilterSetup : IPostConfigureOptions<McpServerOptions>
         }
 
         var authorizationService = context.Services.GetRequiredService<McpToolAuthorizationService>();
-        var isApprover = await authorizationService.IsApproverAsync(context.User, GetScope(context));
-        result.Tools = result.Tools
-            .Where(tool => !toolCollection.TryGetPrimitive(tool.Name, out var primitive) ||
-                (authorizationService.HasMcpPermissions(context.User, primitive) &&
-                    (isApprover || !primitive.Metadata.OfType<McpApproverOnlyAttribute>().Any())))
-            .ToList();
+        var scope = GetScope(context);
+        var isApprover = await authorizationService.IsApproverAsync(context.User, scope);
+        var listed = new List<Tool>();
+
+        foreach (var tool in result.Tools)
+        {
+            if (!toolCollection.TryGetPrimitive(tool.Name, out var primitive) || await authorizationService.IsListedAsync(context.User, primitive, isApprover))
+            {
+                listed.Add(tool);
+            }
+        }
+
+        result.Tools = listed;
 
         return result;
     }

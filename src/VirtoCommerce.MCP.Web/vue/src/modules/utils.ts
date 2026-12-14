@@ -42,6 +42,21 @@ export const changeStatusKey = (status?: string) => `MCP.STATUS.${status ?? "Pen
 export const outcomeKey = (outcome?: string) => `MCP.OUTCOME.${outcome ?? "Error"}`;
 export const registrationKey = (registrationType: string) => `MCP.AGENTS.REGISTRATIONS.${registrationType.toUpperCase()}`;
 
+// Agent setup: a declared role covered by a platform role (McpSetupRoleStates), or an agent kind's application registered
+// for the endpoint (McpSetupAgentClientStates), is done; any other state has something to do. A role has no state when
+// the user may not read the platform's roles.
+export function roleStateVariant(state?: string): Variant {
+  if (!state) return "info";
+  return state === "covered" ? "success" : "warning";
+}
+
+export function agentClientVariant(state: string): Variant {
+  return state === "registered" ? "success" : "warning";
+}
+
+// "other-endpoint" -> MCP.SETUP.CLIENT_STATES.OTHER_ENDPOINT
+export const agentClientStateKey = (state: string) => `MCP.SETUP.CLIENT_STATES.${state.toUpperCase().replace(/-/g, "_")}`;
+
 // The dry-run preview of an intent-level tool (McpChangePreview): what it does to which object, as a diff.
 export interface ChangePreview {
   action?: string;

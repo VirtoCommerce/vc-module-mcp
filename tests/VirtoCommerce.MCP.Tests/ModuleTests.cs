@@ -29,6 +29,8 @@ public class ModuleTests
     [InlineData(typeof(IMcpJsonShortener), ServiceLifetime.Transient)]
     [InlineData(typeof(IMcpUserPrincipalFactory), ServiceLifetime.Transient)]
     [InlineData(typeof(IMcpRoleAssembler), ServiceLifetime.Transient)]
+    [InlineData(typeof(McpToolListService), ServiceLifetime.Transient)]
+    [InlineData(typeof(McpSetupService), ServiceLifetime.Transient)]
     public void Initialize_Should_RegisterServicesWithTheExpectedLifetime(Type serviceType, ServiceLifetime lifetime)
     {
         // Act
@@ -69,6 +71,24 @@ public class ModuleTests
         Assert.Equal([ModuleConstants.Security.Permissions.Approve], role.GetPermissionNames());
         Assert.False(string.IsNullOrWhiteSpace(role.Role.Description));
         Assert.False(string.IsNullOrWhiteSpace(role.Permissions.Single().Reason));
+    }
+
+    // The kinds of agents Agent setup registers OAuth applications for, with the README's redirect URIs.
+    [Fact]
+    public void Initialize_Should_RegisterTheFourAgentKinds()
+    {
+        // Act
+        var presets = Initialize()
+            .Where(x => x.ServiceType == typeof(McpAgentClientPreset))
+            .Select(x => (McpAgentClientPreset)x.ImplementationInstance)
+            .ToList();
+
+        // Assert
+        Assert.Equal(["claude-code", "claude", "chatgpt", "vscode"], presets.Select(x => x.Id));
+        Assert.Equal(["http://localhost:65111/callback"], presets[0].RedirectUris);
+        Assert.Equal(["https://claude.ai/api/mcp/auth_callback"], presets[1].RedirectUris);
+        Assert.Equal(["https://chatgpt.com/connector_platform_oauth_redirect"], presets[2].RedirectUris);
+        Assert.Equal(["http://127.0.0.1:33418", "https://vscode.dev/redirect"], presets[3].RedirectUris);
     }
 
     [Fact]

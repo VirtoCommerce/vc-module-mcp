@@ -50,6 +50,7 @@ public class Module : IModule, IHasConfiguration
         AddServices(serviceCollection);
         AddScopes(serviceCollection);
         AddRoles(serviceCollection);
+        AddAgentClientPresets(serviceCollection);
 
         serviceCollection.AddRecurringJob<McpCleanupJob, McpCleanupJobPayload>(schedule => schedule
             .WithId(ModuleConstants.Jobs.CleanupJobId)
@@ -134,6 +135,8 @@ public class Module : IModule, IHasConfiguration
         serviceCollection.AddTransient<McpAdminShellLinks>();
         serviceCollection.AddTransient<IMcpJsonShortener, McpJsonShortener>();
         serviceCollection.AddTransient<IMcpRoleAssembler, McpRoleAssembler>();
+        serviceCollection.AddTransient<McpToolListService>();
+        serviceCollection.AddTransient<McpSetupService>();
         serviceCollection.AddMcpSettingRules();
         serviceCollection.AddScoped<McpCallToolFilter>();
         serviceCollection.AddHttpContextAccessor();
@@ -175,6 +178,16 @@ public class Module : IModule, IHasConfiguration
                 },
             ],
         });
+    }
+
+    // The kinds of agents Agent setup registers OAuth applications for, with the redirect URIs the agents use at the time of
+    // writing (README, "Set up the platform for agents"). A module or a solution adds a kind, or replaces one by its id.
+    private static void AddAgentClientPresets(IServiceCollection serviceCollection)
+    {
+        serviceCollection.AddMcpAgentClientPreset(new McpAgentClientPreset { Id = "claude-code", Title = "Claude Code", RedirectUris = ["http://localhost:65111/callback"] });
+        serviceCollection.AddMcpAgentClientPreset(new McpAgentClientPreset { Id = "claude", Title = "Claude Desktop and claude.ai", RedirectUris = ["https://claude.ai/api/mcp/auth_callback"] });
+        serviceCollection.AddMcpAgentClientPreset(new McpAgentClientPreset { Id = "chatgpt", Title = "ChatGPT", RedirectUris = ["https://chatgpt.com/connector_platform_oauth_redirect"] });
+        serviceCollection.AddMcpAgentClientPreset(new McpAgentClientPreset { Id = "vscode", Title = "VS Code", RedirectUris = ["http://127.0.0.1:33418", "https://vscode.dev/redirect"] });
     }
 
     public void PostInitialize(IApplicationBuilder appBuilder)

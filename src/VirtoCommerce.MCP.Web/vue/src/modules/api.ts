@@ -1,5 +1,5 @@
 // Same-origin client of the MCP module's back-office API (api/mcp), typed after the C# models in
-// VirtoCommerce.MCP.Core/Models and VirtoCommerce.MCP.Web/Models.
+// VirtoCommerce.MCP.Core/Models and VirtoCommerce.MCP.Web/Models, and of the two platform endpoints Agent setup saves with.
 
 export interface SearchResult<T> {
   results?: T[];
@@ -89,6 +89,105 @@ export interface McpConnectedAgent {
   activeSessionCount: number;
 }
 
+// Agent setup (McpSetupModels.cs). The platform leaves nulls out of its JSON, so a value the API gives as null is
+// undefined here.
+export interface McpSetupRights {
+  canReadRoles: boolean;
+  canCreateRoles: boolean;
+  canUpdateRoles: boolean;
+  canReadApplications: boolean;
+  /** platform:security:oauth_applications:create and :update: a new application */
+  canRegisterApplications: boolean;
+  /** platform:security:oauth_applications:update: an endpoint added to an application */
+  canUpdateApplications: boolean;
+}
+
+export interface McpSetupRolePermission {
+  name: string;
+  /** The module that adds it; none for a permission of the platform itself */
+  moduleId?: string;
+  reason?: string;
+  canBeLimited: boolean;
+  isKnown: boolean;
+}
+
+export interface McpSetupPlatformRole {
+  id: string;
+  name: string;
+  covers: boolean;
+  holderCount: number;
+  otherPermissionCount: number;
+  limitedPermissions: string[];
+  missingPermissions: string[];
+  /** For a role that lacks permissions: the role to send to PUT api/platform/security/roles */
+  updatePayload?: PlatformRole;
+}
+
+export interface McpSetupRole {
+  id: string;
+  name: string;
+  description?: string;
+  moduleId?: string;
+  scopeName?: string;
+  /** None when the user may not read the platform's roles */
+  state?: "covered" | "incomplete" | "missing";
+  /** The role holds its scope's approval permission: its people approve the changes of the scope */
+  isApprover: boolean;
+  permissions: McpSetupRolePermission[];
+  tools: string[];
+  switchedOffTools: string[];
+  platformRoles: McpSetupPlatformRole[];
+  /** The role to send to PUT api/platform/security/roles to create it */
+  createPayload: PlatformRole;
+}
+
+export interface McpSetupAgentClient {
+  presetId: string;
+  title?: string;
+  redirectUris: string[];
+  state: "registered" | "other-endpoint" | "not-registered";
+  clientIds: string[];
+  /** The application to send to POST api/platform/oauthapps; none when registered */
+  payload?: OAuthApplication;
+}
+
+export interface McpSetupEndpoint {
+  title?: string;
+  url: string;
+  agentClients: McpSetupAgentClient[];
+}
+
+export interface McpSetupScopeTools {
+  scopeName: string;
+  tools: string[];
+}
+
+export interface McpSetup {
+  rights: McpSetupRights;
+  roles: McpSetupRole[];
+  endpoints: McpSetupEndpoint[];
+  toolsWithoutRole: McpSetupScopeTools[];
+}
+
+// A role of the platform (Role) and an OAuth application (OpenIddictApplicationDescriptor): Agent setup sends the ones the
+// API prepared as they are, so only the fields it reads are typed.
+export interface PlatformRole {
+  id?: string;
+  name: string;
+  [field: string]: unknown;
+}
+
+export interface OAuthApplication {
+  clientId?: string;
+  [field: string]: unknown;
+}
+
+// What the platform's security endpoints answer, also when they refuse
+export interface SecurityResult {
+  succeeded: boolean;
+  errors?: string[];
+}
+
 export interface PendingChangeCriteria {
   scopeNames?: string[];
   statuses?: string[];
@@ -130,10 +229,12 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
   });
   const text = await response.text();
   if (!response.ok) {
-    // the review endpoints answer { message } for a refusal the reviewer can act on
+    // the review endpoints answer { message } for a refusal the reviewer can act on, the platform's security endpoints
+    // { errors }
     let message = text;
     try {
-      message = (JSON.parse(text) as { message?: string }).message ?? text;
+      const body = JSON.parse(text) as { message?: string; errors?: unknown };
+      message = body.message ?? (Array.isArray(body.errors) ? body.errors.join(" ") : text);
     } catch {
       // not JSON
     }
@@ -161,4 +262,12 @@ export const mcpApi = {
     signal?: AbortSignal,
   ) => request<SearchResult<McpConnectedAgent>>("POST", "/api/mcp/connected-agents/search", criteria, signal),
   disconnectAgent: (id: string) => request<void>("DELETE", `/api/mcp/connected-agents/${encodeURIComponent(id)}`),
+  getSetup: () => request<McpSetup>("GET", "/api/mcp/setup"),
+};
+
+// The platform's own endpoints Agent setup saves with: they check the user's rights in Security. Saving a role answers
+// 200 with succeeded false when the platform refuses it, such as a taken name.
+export const platformApi = {
+  saveRole: (role: PlatformRole) => request<SecurityResult>("PUT", "/api/platform/security/roles", role),
+  saveApplication: (application: OAuthApplication) => request<OAuthApplication>("POST", "/api/platform/oauthapps", application),
 };
