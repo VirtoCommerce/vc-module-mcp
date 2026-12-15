@@ -107,22 +107,32 @@
                     >{{ name }}</code
                   >
                 </div>
+              </div>
+              <div class="mcp-setup-role__action">
                 <!-- the role as stored, its permissions and their limits kept, with the missing ones added -->
-                <div
-                  v-if="platformRole.updatePayload"
-                  class="mcp-setup-role__action"
-                >
+                <template v-if="platformRole.updatePayload">
                   <VcButton
                     size="sm"
                     icon="lucide-plus"
-                    :disabled="!agentSetup.rights.canUpdateRoles || (adding && addingTo !== platformRole.id)"
-                    :loading="adding && addingTo === platformRole.id"
+                    :disabled="!agentSetup.rights.canUpdateRoles || isWaiting('add', platformRole)"
+                    :loading="isRunning('add', platformRole)"
                     @click="addMissing(platformRole)"
                   >
                     {{ $t("MCP.SETUP.ADD_MISSING") }}
                   </VcButton>
                   <VcHint v-if="!agentSetup.rights.canUpdateRoles">{{ $t("MCP.SETUP.ADD_MISSING_NEEDS") }}</VcHint>
-                </div>
+                </template>
+                <VcButton
+                  size="sm"
+                  variant="outline"
+                  icon="lucide-trash-2"
+                  :disabled="!agentSetup.rights.canDeleteRoles || isWaiting('delete', platformRole)"
+                  :loading="isRunning('delete', platformRole)"
+                  @click="deleteRole(platformRole)"
+                >
+                  {{ $t("MCP.SETUP.DELETE_ROLE") }}
+                </VcButton>
+                <VcHint v-if="!agentSetup.rights.canDeleteRoles">{{ $t("MCP.SETUP.DELETE_ROLE_NEEDS") }}</VcHint>
               </div>
             </div>
           </div>
@@ -218,7 +228,8 @@
 <script setup lang="ts">
 // A role of Agent setup: what it is for, the platform roles that cover it or were made for it, its permissions and why it
 // needs each, and the tools it opens. It shows its part of the page's answer; adding the missing permissions sends the
-// platform role the API prepared to the platform, then the page reloads the answer.
+// platform role the API prepared to the platform, deleting a platform role asks the platform to delete it, and then the
+// page reloads the answer.
 import { notification, useAsync, useBlade, usePopup } from "@vc-shell/framework";
 import {
   VcBanner,
@@ -250,10 +261,14 @@ const { param, callParent } = useBlade();
 const { showConfirmation } = usePopup();
 
 const role = computed(() => agentSetup.value?.roles.find((x) => x.id === param.value));
-const addingTo = ref<string>();
+
+// The change to a platform role that runs: one runs at a time, its button shows the progress and the others wait
+type RoleChange = "add" | "delete";
+const running = ref<string>();
+const changeKey = (change: RoleChange, platformRole: McpSetupPlatformRole) => `${change}|${platformRole.id}`;
 
 const { loading: adding, action: add } = useAsync(async (platformRole?: McpSetupPlatformRole) => {
-  addingTo.value = platformRole!.id;
+  running.value = changeKey("add", platformRole!);
   try {
     const result = await platformApi.saveRole(platformRole!.updatePayload!);
     if (result.succeeded) notification.success(t("MCP.SETUP.MISSING_ADDED", { role: platformRole!.name }), { timeout: 2500 });
@@ -264,6 +279,22 @@ const { loading: adding, action: add } = useAsync(async (platformRole?: McpSetup
   await callParent("reload");
 });
 
+const { loading: removing, action: remove } = useAsync(async (platformRole?: McpSetupPlatformRole) => {
+  running.value = changeKey("delete", platformRole!);
+  try {
+    await platformApi.deleteRole(platformRole!.id);
+    notification.success(t("MCP.SETUP.ROLE_DELETED", { role: platformRole!.name }), { timeout: 2500 });
+  } catch (error) {
+    notification.error((error as Error).message);
+  }
+  await callParent("reload");
+});
+
+const isRunning = (change: RoleChange, platformRole: McpSetupPlatformRole) =>
+  (adding.value || removing.value) && running.value === changeKey(change, platformRole);
+const isWaiting = (change: RoleChange, platformRole: McpSetupPlatformRole) =>
+  (adding.value || removing.value) && running.value !== changeKey(change, platformRole);
+
 // Everyone who holds the platform role gets the permissions at once, so the user confirms them by name
 async function addMissing(platformRole: McpSetupPlatformRole) {
   const question = t("MCP.SETUP.CONFIRM_ADD_MISSING", {
@@ -271,6 +302,13 @@ async function addMissing(platformRole: McpSetupPlatformRole) {
     role: platformRole.name,
   });
   if (await showConfirmation(question)) await add(platformRole);
+}
+
+// Everyone who holds the platform role loses its permissions, and an agent already signed in keeps them until its token
+// renews, so the user confirms it by name
+async function deleteRole(platformRole: McpSetupPlatformRole) {
+  const question = t("MCP.SETUP.CONFIRM_DELETE_ROLE", { role: platformRole.name, count: platformRole.holderCount });
+  if (await showConfirmation(question)) await remove(platformRole);
 }
 </script>
 

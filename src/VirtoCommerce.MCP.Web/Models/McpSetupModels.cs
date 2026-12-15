@@ -10,9 +10,12 @@ public class McpSetup
 {
     public McpSetupRights Rights { get; set; }
 
+    // The roles a platform role covers or was made for, then the missing ones; each by name
     public IList<McpSetupRole> Roles { get; set; } = [];
 
-    public IList<McpSetupEndpoint> Endpoints { get; set; } = [];
+    // Per MCP endpoint and kind of agent, by agent and then by endpoint; empty when the user may not read the OAuth
+    // applications
+    public IList<McpSetupAgentClient> AgentClients { get; set; } = [];
 
     public IList<McpSetupScopeTools> ToolsWithoutRole { get; set; } = [];
 }
@@ -29,6 +32,9 @@ public class McpSetupRights
     // platform:security:roles:update
     public bool CanUpdateRoles { get; set; }
 
+    // platform:security:roles:delete
+    public bool CanDeleteRoles { get; set; }
+
     // platform:security:oauth_applications:read
     public bool CanReadApplications { get; set; }
 
@@ -37,6 +43,9 @@ public class McpSetupRights
 
     // platform:security:oauth_applications:update: an endpoint added to an application
     public bool CanUpdateApplications { get; set; }
+
+    // platform:security:oauth_applications:delete
+    public bool CanDeleteApplications { get; set; }
 }
 
 public static class McpSetupRoleStates
@@ -130,9 +139,6 @@ public class McpSetupEndpoint
 
     // The address to hand out
     public string Url { get; set; }
-
-    // Per kind of agent; empty when the user may not read the OAuth applications
-    public IList<McpSetupAgentClient> AgentClients { get; set; } = [];
 }
 
 public static class McpSetupAgentClientStates
@@ -154,15 +160,29 @@ public class McpSetupAgentClient
 
     public IList<string> RedirectUris { get; set; } = [];
 
+    public McpSetupEndpoint Endpoint { get; set; }
+
     // registered, other-endpoint or not-registered (McpSetupAgentClientStates)
     public string State { get; set; }
 
-    // The client ids to hand out (registered), or of the applications the endpoint can be added to (other-endpoint)
-    public IList<string> ClientIds { get; set; } = [];
+    // The applications that list the endpoint, with the client ids to hand out (registered), or the ones the endpoint can be
+    // added to (other-endpoint)
+    public IList<McpSetupAgentApplication> Applications { get; set; } = [];
 
     // The application to send to POST api/platform/oauthapps: a new one (not-registered), or a stored one with the
     // endpoint added (other-endpoint). It never holds a client secret.
     public OpenIddictApplicationDescriptor Payload { get; set; }
+}
+
+// An OAuth application of a kind of agent, as stored
+public class McpSetupAgentApplication
+{
+    public string ClientId { get; set; }
+
+    public string DisplayName { get; set; }
+
+    // The addresses it may get tokens for (its resource permissions): MCP endpoints of this platform, or of others
+    public IList<string> Resources { get; set; } = [];
 }
 
 public class McpSetupScopeTools

@@ -45,24 +45,25 @@ public class McpSetupService(
     private const int RolePageSize = 100;
     private const string RolePrincipalAuthenticationType = "McpRole";
 
-    // The rights to create and to change a role, which PUT api/platform/security/roles checks since platform 3.1111.0. The
-    // module still runs on older platforms, so they are named here, and a right the platform does not register is not held.
-    public const string RolesCreatePermission = "platform:security:roles:create";
-    public const string RolesUpdatePermission = "platform:security:roles:update";
-
     public virtual async Task<McpSetup> GetSetupAsync(ClaimsPrincipal user, HttpContext httpContext, CancellationToken cancellationToken = default)
     {
         var registered = GetRegisteredPermissions();
-        var result = new McpSetup { Rights = await GetRightsAsync(user, registered) };
+        var result = new McpSetup { Rights = await GetRightsAsync(user) };
         var platformRoles = result.Rights.CanReadRoles ? await GetPlatformRolesAsync() : null;
         var holderCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var roles = new List<McpSetupRole>();
 
-        foreach (var role in roleAssembler.GetRoles().OrderBy(x => x.Role.Name, StringComparer.OrdinalIgnoreCase))
+        foreach (var role in roleAssembler.GetRoles())
         {
-            result.Roles.Add(await GetRoleAsync(role, registered, platformRoles, holderCounts));
+            roles.Add(await GetRoleAsync(role, registered, platformRoles, holderCounts));
         }
 
-        result.Endpoints = await GetEndpointsAsync(httpContext, result.Rights.CanReadApplications, cancellationToken);
+        // The roles a platform role covers or was made for first, then the missing ones, which the screen creates; each by name
+        result.Roles = roles
+            .OrderBy(x => x.State == McpSetupRoleStates.Missing)
+            .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        result.AgentClients = result.Rights.CanReadApplications ? await GetAgentClientsAsync(httpContext, cancellationToken) : [];
         result.ToolsWithoutRole = GetToolsWithoutRole(result.Roles);
 
         return result;
@@ -77,24 +78,25 @@ public class McpSetupService(
         return new ClaimsPrincipal(new ClaimsIdentity(claims, RolePrincipalAuthenticationType));
     }
 
-    protected virtual async Task<McpSetupRights> GetRightsAsync(ClaimsPrincipal user, IReadOnlyDictionary<string, Permission> registered)
+    protected virtual async Task<McpSetupRights> GetRightsAsync(ClaimsPrincipal user)
     {
         return new McpSetupRights
         {
-            CanReadRoles = await HasPermissionAsync(user, PlatformPermissions.SecurityQuery, registered),
-            CanCreateRoles = await HasPermissionAsync(user, RolesCreatePermission, registered),
-            CanUpdateRoles = await HasPermissionAsync(user, RolesUpdatePermission, registered),
-            CanReadApplications = await HasPermissionAsync(user, PlatformPermissions.SecurityOAuthApplicationsRead, registered),
-            CanRegisterApplications = await HasPermissionAsync(user, PlatformPermissions.SecurityOAuthApplicationsCreate, registered) &&
-                                      await HasPermissionAsync(user, PlatformPermissions.SecurityOAuthApplicationsUpdate, registered),
-            CanUpdateApplications = await HasPermissionAsync(user, PlatformPermissions.SecurityOAuthApplicationsUpdate, registered),
+            CanReadRoles = await HasPermissionAsync(user, PlatformPermissions.SecurityQuery),
+            CanCreateRoles = await HasPermissionAsync(user, PlatformPermissions.SecurityRolesCreate),
+            CanUpdateRoles = await HasPermissionAsync(user, PlatformPermissions.SecurityRolesUpdate),
+            CanDeleteRoles = await HasPermissionAsync(user, PlatformPermissions.SecurityRolesDelete),
+            CanReadApplications = await HasPermissionAsync(user, PlatformPermissions.SecurityOAuthApplicationsRead),
+            CanRegisterApplications = await HasPermissionAsync(user, PlatformPermissions.SecurityOAuthApplicationsCreate) &&
+                                      await HasPermissionAsync(user, PlatformPermissions.SecurityOAuthApplicationsUpdate),
+            CanUpdateApplications = await HasPermissionAsync(user, PlatformPermissions.SecurityOAuthApplicationsUpdate),
+            CanDeleteApplications = await HasPermissionAsync(user, PlatformPermissions.SecurityOAuthApplicationsDelete),
         };
     }
 
-    // A permission the platform does not register has no policy to check, so nobody holds it.
-    protected virtual async Task<bool> HasPermissionAsync(ClaimsPrincipal user, string permission, IReadOnlyDictionary<string, Permission> registered)
+    protected virtual async Task<bool> HasPermissionAsync(ClaimsPrincipal user, string permission)
     {
-        return registered.ContainsKey(permission) && (await authorizationService.AuthorizeAsync(user, permission)).Succeeded;
+        return (await authorizationService.AuthorizeAsync(user, permission)).Succeeded;
     }
 
     protected virtual async Task<McpSetupRole> GetRoleAsync(McpAssembledRole role, IReadOnlyDictionary<string, Permission> registered,
@@ -272,7 +274,32 @@ public class McpSetupService(
         return result;
     }
 
-    protected virtual async Task<IList<McpSetupEndpoint>> GetEndpointsAsync(HttpContext httpContext, bool canReadApplications, CancellationToken cancellationToken)
+    // Per endpoint and kind of agent, by agent and then by endpoint, so the rows of an agent stay together.
+    protected virtual async Task<IList<McpSetupAgentClient>> GetAgentClientsAsync(HttpContext httpContext, CancellationToken cancellationToken)
+    {
+        var result = new List<McpSetupAgentClient>();
+        var endpoints = await GetEndpointsAsync(httpContext, cancellationToken);
+
+        if (endpoints.Count > 0)
+        {
+            var applications = await GetAgentApplicationsAsync(cancellationToken);
+
+            foreach (var endpoint in endpoints)
+            {
+                foreach (var preset in GetPresets())
+                {
+                    result.Add(await GetAgentClientAsync(endpoint, preset, applications, cancellationToken));
+                }
+            }
+        }
+
+        return result
+            .OrderBy(x => x.Title, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.Endpoint.Title, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    protected virtual async Task<IList<McpSetupEndpoint>> GetEndpointsAsync(HttpContext httpContext, CancellationToken cancellationToken)
     {
         var result = new List<McpSetupEndpoint>();
         var context = new OAuthResourceContext { HttpContext = httpContext };
@@ -282,19 +309,6 @@ public class McpSetupService(
             result.AddRange((await provider.GetResourcesAsync(context, cancellationToken))
                 .Where(x => x.Kind == McpOAuthResourceProvider.ResourceKind)
                 .Select(x => new McpSetupEndpoint { Title = x.Title, Url = x.Uri }));
-        }
-
-        if (canReadApplications && result.Count > 0)
-        {
-            var applications = await GetAgentApplicationsAsync(cancellationToken);
-
-            foreach (var endpoint in result)
-            {
-                foreach (var preset in GetPresets())
-                {
-                    endpoint.AgentClients.Add(await GetAgentClientAsync(endpoint, preset, applications, cancellationToken));
-                }
-            }
         }
 
         return result;
@@ -351,22 +365,22 @@ public class McpSetupService(
             PresetId = preset.Id,
             Title = preset.Title,
             RedirectUris = preset.RedirectUris.ToList(),
+            Endpoint = endpoint,
         };
         var registered = ofKind.Where(x => x.Permissions.Contains(resource)).ToList();
 
         if (registered.Count > 0)
         {
             result.State = McpSetupAgentClientStates.Registered;
-            result.ClientIds = registered.Select(x => x.ClientId).Order(StringComparer.Ordinal).ToList();
+            result.Applications = GetApplications(registered);
         }
         else if (ofKind.Count > 0)
         {
-            var payload = ofKind.OrderBy(x => x.ClientId, StringComparer.Ordinal).First();
-            payload.Permissions.Add(resource);
-
+            // The applications as stored, before the payload adds the endpoint to one of them
             result.State = McpSetupAgentClientStates.OtherEndpoint;
-            result.ClientIds = ofKind.Select(x => x.ClientId).Order(StringComparer.Ordinal).ToList();
-            result.Payload = payload;
+            result.Applications = GetApplications(ofKind);
+            result.Payload = ofKind.OrderBy(x => x.ClientId, StringComparer.Ordinal).First();
+            result.Payload.Permissions.Add(resource);
         }
         else
         {
@@ -375,6 +389,26 @@ public class McpSetupService(
         }
 
         return result;
+    }
+
+    // The applications by client id, each with the addresses it may get tokens for: its resource permissions.
+    protected virtual IList<McpSetupAgentApplication> GetApplications(IEnumerable<OpenIddictApplicationDescriptor> descriptors)
+    {
+        const string resourcePrefix = OpenIddictConstants.Permissions.Prefixes.Resource;
+
+        return descriptors
+            .OrderBy(x => x.ClientId, StringComparer.Ordinal)
+            .Select(x => new McpSetupAgentApplication
+            {
+                ClientId = x.ClientId,
+                DisplayName = x.DisplayName,
+                Resources = x.Permissions
+                    .Where(permission => permission.StartsWith(resourcePrefix, StringComparison.Ordinal))
+                    .Select(permission => permission[resourcePrefix.Length..])
+                    .Order(StringComparer.Ordinal)
+                    .ToList(),
+            })
+            .ToList();
     }
 
     // A new copy of the stored application each time, without its secret.

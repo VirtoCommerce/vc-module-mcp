@@ -1,5 +1,6 @@
 // Same-origin client of the MCP module's back-office API (api/mcp), typed after the C# models in
-// VirtoCommerce.MCP.Core/Models and VirtoCommerce.MCP.Web/Models, and of the two platform endpoints Agent setup saves with.
+// VirtoCommerce.MCP.Core/Models and VirtoCommerce.MCP.Web/Models, and of the platform endpoints Agent setup saves and
+// deletes with.
 
 export interface SearchResult<T> {
   results?: T[];
@@ -95,11 +96,15 @@ export interface McpSetupRights {
   canReadRoles: boolean;
   canCreateRoles: boolean;
   canUpdateRoles: boolean;
+  /** platform:security:roles:delete */
+  canDeleteRoles: boolean;
   canReadApplications: boolean;
   /** platform:security:oauth_applications:create and :update: a new application */
   canRegisterApplications: boolean;
   /** platform:security:oauth_applications:update: an endpoint added to an application */
   canUpdateApplications: boolean;
+  /** platform:security:oauth_applications:delete */
+  canDeleteApplications: boolean;
 }
 
 export interface McpSetupRolePermission {
@@ -141,20 +146,30 @@ export interface McpSetupRole {
   createPayload: PlatformRole;
 }
 
+export interface McpSetupEndpoint {
+  title?: string;
+  url: string;
+}
+
+/** An OAuth application of a kind of agent, as stored */
+export interface McpSetupAgentApplication {
+  clientId: string;
+  displayName?: string;
+  /** The addresses it may get tokens for: MCP endpoints of this platform, or of others */
+  resources: string[];
+}
+
+/** A kind of agent at an MCP endpoint */
 export interface McpSetupAgentClient {
   presetId: string;
   title?: string;
   redirectUris: string[];
+  endpoint: McpSetupEndpoint;
   state: "registered" | "other-endpoint" | "not-registered";
-  clientIds: string[];
+  /** The applications that list the endpoint (registered), or the ones the endpoint can be added to (other-endpoint) */
+  applications: McpSetupAgentApplication[];
   /** The application to send to POST api/platform/oauthapps; none when registered */
   payload?: OAuthApplication;
-}
-
-export interface McpSetupEndpoint {
-  title?: string;
-  url: string;
-  agentClients: McpSetupAgentClient[];
 }
 
 export interface McpSetupScopeTools {
@@ -164,8 +179,10 @@ export interface McpSetupScopeTools {
 
 export interface McpSetup {
   rights: McpSetupRights;
+  /** The roles a platform role covers or was made for, then the missing ones; each by name */
   roles: McpSetupRole[];
-  endpoints: McpSetupEndpoint[];
+  /** Per MCP endpoint and kind of agent, by agent and then by endpoint; empty when the user may not read the applications */
+  agentClients: McpSetupAgentClient[];
   toolsWithoutRole: McpSetupScopeTools[];
 }
 
@@ -265,9 +282,12 @@ export const mcpApi = {
   getSetup: () => request<McpSetup>("GET", "/api/mcp/setup"),
 };
 
-// The platform's own endpoints Agent setup saves with: they check the user's rights in Security. Saving a role answers
-// 200 with succeeded false when the platform refuses it, such as a taken name.
+// The platform's own endpoints Agent setup saves and deletes with: they check the user's rights in Security. Saving a role
+// answers 200 with succeeded false when the platform refuses it, such as a taken name. The deletes answer without a body.
 export const platformApi = {
   saveRole: (role: PlatformRole) => request<SecurityResult>("PUT", "/api/platform/security/roles", role),
+  deleteRole: (id: string) => request<void>("DELETE", `/api/platform/security/roles?ids=${encodeURIComponent(id)}`),
   saveApplication: (application: OAuthApplication) => request<OAuthApplication>("POST", "/api/platform/oauthapps", application),
+  deleteApplication: (clientId: string) =>
+    request<void>("DELETE", `/api/platform/oauthapps?clientIds=${encodeURIComponent(clientId)}`),
 };

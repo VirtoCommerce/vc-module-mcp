@@ -29,6 +29,7 @@
                 <span role="columnheader">{{ $t("MCP.SETUP.HOLDERS") }}</span>
                 <span role="columnheader" />
               </div>
+              <!-- in the API's order, which puts the roles to create last -->
               <div
                 v-for="role in agentSetup.roles"
                 :key="role.id"
@@ -41,29 +42,18 @@
                   class="mcp-setup__name"
                   role="cell"
                 >
-                  <!-- the name of a role to create can be changed, for one the platform refuses as taken -->
-                  <div
-                    v-if="canRename(role)"
-                    @click.stop
+                  <span class="mcp-setup__strong">{{ role.name }}</span>
+                  <span
+                    v-if="results[role.id]?.succeeded"
+                    class="mcp-setup__created"
+                    >{{ $t("MCP.SETUP.CREATED") }}</span
                   >
-                    <VcInput
-                      :model-value="nameOf(role)"
-                      size="small"
-                      :aria-label="$t('MCP.SETUP.NAME')"
-                      :disabled="creating"
-                      :error-message="failureOf(role)"
-                      :hint="results[role.id]?.succeeded ? $t('MCP.SETUP.CREATED') : undefined"
-                      @update:model-value="(value) => rename(role, value)"
-                    />
-                  </div>
-                  <template v-else>
-                    <span class="mcp-setup__strong">{{ role.name }}</span>
-                    <span
-                      v-if="results[role.id]?.succeeded"
-                      class="mcp-setup__created"
-                      >{{ $t("MCP.SETUP.CREATED") }}</span
-                    >
-                  </template>
+                  <!-- the platform's refusal, such as a name another role has: that role is renamed in Security → Roles -->
+                  <VcHint
+                    v-else-if="failureOf(role)"
+                    error
+                    >{{ failureOf(role) }}</VcHint
+                  >
                 </div>
                 <span
                   class="mcp-setup__cell"
@@ -156,61 +146,231 @@
               {{ $t("MCP.SETUP.APPLICATIONS_NOT_SHOWN") }}
             </p>
             <template v-else>
+              <!-- a row per MCP endpoint and kind of agent, in the API's order, which keeps the rows of an agent together: a
+                   table on desktop, a card per row on a phone -->
               <div
-                v-for="endpoint in agentSetup.endpoints"
-                :key="endpoint.url"
-                class="mcp-setup__endpoint"
+                class="mcp-setup__clients"
+                role="table"
               >
-                <VcField
-                  :label="endpoint.title"
-                  :model-value="endpoint.url"
-                  copyable
-                />
                 <div
-                  v-for="client in endpoint.agentClients"
-                  :key="client.presetId"
-                  class="mcp-setup__client"
+                  class="mcp-setup__client mcp-setup__client--head"
+                  role="row"
                 >
-                  <div class="mcp-setup__client-head">
+                  <span role="columnheader">{{ $t("MCP.SETUP.AGENT") }}</span>
+                  <span role="columnheader">{{ $t("MCP.SETUP.ENDPOINT") }}</span>
+                  <span role="columnheader">{{ $t("MCP.SETUP.STATE") }}</span>
+                  <span role="columnheader">{{ $t("MCP.SETUP.CLIENT_IDS") }}</span>
+                </div>
+                <div
+                  v-for="client in agentSetup.agentClients"
+                  :key="clientKey(client)"
+                  class="mcp-setup__client"
+                  role="row"
+                >
+                  <div
+                    class="mcp-setup__agent"
+                    role="cell"
+                  >
                     <span class="mcp-setup__strong">{{ client.title }}</span>
-                    <VcStatus :variant="agentClientVariant(client.state)">{{ $t(agentClientStateKey(client.state)) }}</VcStatus>
+                    <VcButton
+                      variant="ghost"
+                      size="icon-sm"
+                      icon="lucide-info"
+                      :aria-label="$t('MCP.SETUP.HOW_TO_CONNECT', { agent: client.title })"
+                      aria-haspopup="dialog"
+                      :aria-expanded="guideShown && guideRow === client"
+                      @click="toggleGuide(client, $event)"
+                    />
                   </div>
                   <div
-                    v-if="client.clientIds.length"
-                    class="mcp-setup__client-ids"
+                    class="mcp-setup__cell mcp-setup__lines"
+                    role="cell"
+                    :data-label="$t('MCP.SETUP.ENDPOINT')"
                   >
-                    <VcLabel>{{ $t("MCP.SETUP.CLIENT_IDS") }}</VcLabel>
+                    <span v-if="client.endpoint.title">{{ client.endpoint.title }}</span>
                     <VcField
-                      v-for="clientId in client.clientIds"
-                      :key="clientId"
-                      :model-value="clientId"
+                      :model-value="client.endpoint.url"
                       copyable
                     />
                   </div>
-                  <!-- the application to register, or to add the endpoint to, as the API prepared it -->
                   <div
-                    v-if="client.payload"
-                    class="mcp-setup__action"
+                    class="mcp-setup__cell mcp-setup__stack"
+                    role="cell"
+                    :data-label="$t('MCP.SETUP.STATE')"
                   >
-                    <VcButton
-                      size="sm"
-                      variant="outline"
-                      :icon="client.state === 'not-registered' ? 'lucide-plus' : 'lucide-link'"
-                      :disabled="!!applicationBlocker(client) || (saving && savingClient !== clientKey(endpoint, client))"
-                      :loading="saving && savingClient === clientKey(endpoint, client)"
-                      @click="saveApplication({ endpoint, client })"
+                    <VcStatus :variant="agentClientVariant(client.state)">{{ $t(agentClientStateKey(client.state)) }}</VcStatus>
+                    <!-- the application to register, or to add the endpoint to, as the API prepared it -->
+                    <template v-if="client.payload">
+                      <VcButton
+                        size="sm"
+                        variant="outline"
+                        :icon="client.state === 'not-registered' ? 'lucide-plus' : 'lucide-link'"
+                        :disabled="!!applicationBlocker(client) || isWaiting(clientKey(client))"
+                        :loading="isRunning(clientKey(client))"
+                        @click="saveApplication(client)"
+                      >
+                        {{ client.state === "not-registered" ? $t("MCP.SETUP.REGISTER") : $t("MCP.SETUP.ADD_ENDPOINT") }}
+                      </VcButton>
+                      <span
+                        v-if="client.state === 'other-endpoint'"
+                        class="mcp-setup__muted"
+                        >{{ $t("MCP.SETUP.ADDS_ENDPOINT_TO", { clientId: client.payload.clientId }) }}</span
+                      >
+                      <VcHint v-if="applicationBlocker(client)">{{ applicationBlocker(client) }}</VcHint>
+                    </template>
+                    <!-- an application that lists the endpoint; deleting it cuts off every endpoint it serves. With several, each
+                         button names its client id. -->
+                    <template v-if="client.state === 'registered'">
+                      <VcButton
+                        v-for="application in client.applications"
+                        :key="application.clientId"
+                        size="sm"
+                        variant="outline"
+                        icon="lucide-trash-2"
+                        :aria-label="$t('MCP.SETUP.DELETE_APPLICATION', { clientId: application.clientId })"
+                        :disabled="!agentSetup.rights.canDeleteApplications || isWaiting(deleteKey(client, application))"
+                        :loading="isRunning(deleteKey(client, application))"
+                        @click="deleteApplication(client, application)"
+                      >
+                        {{
+                          client.applications.length > 1
+                            ? $t("MCP.SETUP.DELETE_APPLICATION", { clientId: application.clientId })
+                            : $t("MCP.SETUP.DELETE")
+                        }}
+                      </VcButton>
+                      <VcHint v-if="!agentSetup.rights.canDeleteApplications">{{ $t("MCP.SETUP.DELETE_APPLICATION_NEEDS") }}</VcHint>
+                    </template>
+                  </div>
+                  <div
+                    class="mcp-setup__cell mcp-setup__applications"
+                    role="cell"
+                    :data-label="$t('MCP.SETUP.CLIENT_IDS')"
+                  >
+                    <div
+                      v-for="application in client.applications"
+                      :key="application.clientId"
+                      class="mcp-setup__lines"
                     >
-                      {{ client.state === "not-registered" ? $t("MCP.SETUP.REGISTER") : $t("MCP.SETUP.ADD_ENDPOINT") }}
-                    </VcButton>
-                    <span
-                      v-if="client.state === 'other-endpoint'"
-                      class="mcp-setup__muted"
-                      >{{ $t("MCP.SETUP.ADDS_ENDPOINT_TO", { clientId: client.payload.clientId }) }}</span
-                    >
-                    <VcHint v-if="applicationBlocker(client)">{{ applicationBlocker(client) }}</VcHint>
+                      <VcField
+                        :model-value="application.clientId"
+                        copyable
+                      />
+                      <!-- the addresses it serves, which say which endpoints "Registered for other endpoints" means -->
+                      <span
+                        v-if="application.resources.length"
+                        class="mcp-setup__serves"
+                        >{{ $t("MCP.SETUP.SERVES", { resources: application.resources.join(", ") }) }}</span
+                      >
+                    </div>
+                    <span v-if="!client.applications.length">—</span>
                   </div>
                 </div>
               </div>
+
+              <!-- How to connect: one popover, at the button of the row it is open for -->
+              <VcPopover
+                ref="guidePopover"
+                v-model:show="guideShown"
+                :anchor-ref="guideAnchor"
+                :title="guide?.title"
+                role="dialog"
+                :aria-label="guide?.title"
+                width="320px"
+                max-width="400px"
+                :max-height="480"
+              >
+                <div
+                  v-if="guide"
+                  class="mcp-setup__guide"
+                >
+                  <ol class="mcp-setup__steps">
+                    <li
+                      v-for="step in guide.steps"
+                      :key="step.key"
+                    >
+                      <!-- the endpoint, the client id and the names to type are code, never translated -->
+                      <i18n-t
+                        :keypath="step.key"
+                        tag="span"
+                        scope="global"
+                      >
+                        <template #url>
+                          <code>{{ guide.url }}</code>
+                          <VcButton
+                            class="mcp-setup__copy"
+                            size="icon-sm"
+                            icon-size="s"
+                            text
+                            :icon="copyIcon('url')"
+                            :aria-label="$t('COMPONENTS.CONTROLS.COPY_TO_CLIPBOARD')"
+                            @click="copy('url', guide.url)"
+                          />
+                        </template>
+                        <template #clientId>
+                          <code>{{ guide.clientId ?? CLIENT_ID_PLACEHOLDER }}</code>
+                          <VcButton
+                            v-if="guide.clientId"
+                            class="mcp-setup__copy"
+                            size="icon-sm"
+                            icon-size="s"
+                            text
+                            :icon="copyIcon('clientId')"
+                            :aria-label="$t('COMPONENTS.CONTROLS.COPY_TO_CLIPBOARD')"
+                            @click="copy('clientId', guide.clientId)"
+                          />
+                        </template>
+                        <template #redirectUris>
+                          <template
+                            v-for="(uri, index) in guide.redirectUris"
+                            :key="uri"
+                          >
+                            <template v-if="index">, </template>
+                            <code>{{ uri }}</code>
+                          </template>
+                        </template>
+                        <template #command>
+                          <code>{{ MCP_COMMAND }}</code>
+                        </template>
+                        <template #server>
+                          <code>{{ SERVER_NAME }}</code>
+                        </template>
+                        <template #name>
+                          <code>{{ CONNECTOR_NAME }}</code>
+                        </template>
+                        <template #file>
+                          <code>{{ VSCODE_FILE }}</code>
+                        </template>
+                      </i18n-t>
+                      <div
+                        v-if="step.code"
+                        class="mcp-setup__snippet"
+                      >
+                        <pre><code>{{ step.code }}</code></pre>
+                        <VcButton
+                          size="icon-sm"
+                          icon-size="s"
+                          text
+                          :icon="copyIcon(step.key)"
+                          :aria-label="$t('COMPONENTS.CONTROLS.COPY_TO_CLIPBOARD')"
+                          @click="copy(step.key, step.code)"
+                        />
+                      </div>
+                    </li>
+                  </ol>
+                  <a
+                    class="mcp-setup__guide-link"
+                    :href="GUIDE_URL"
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    {{ $t("MCP.SETUP.FULL_GUIDE") }}
+                    <VcIcon
+                      icon="lucide-external-link"
+                      size="xs"
+                    />
+                  </a>
+                </div>
+              </VcPopover>
             </template>
           </div>
         </VcCard>
@@ -245,18 +405,18 @@
 
 <script setup lang="ts">
 // Agent setup: the roles the installed modules declare for work through agents, with the platform's roles that cover
-// them; the agents' OAuth applications per MCP endpoint; and the tools no declared role opens. Everything shown comes
-// from GET api/mcp/setup, and the page only sends the roles and applications it prepared to the platform's own
-// endpoints, which check the user's rights in Security.
-import { notification, useAsync, useBlade, type IBladeToolbar } from "@vc-shell/framework";
-import { VcBlade, VcButton, VcCard, VcContainer, VcField, VcHint, VcInput, VcLabel, VcStatus } from "@vc-shell/framework/ui";
-import { computed, onUnmounted, ref } from "vue";
+// them; the agents' OAuth applications per MCP endpoint, with how to connect each agent; and the tools no declared role
+// opens. Everything shown comes from GET api/mcp/setup, and the page only sends the roles and applications it prepared,
+// and the deletes of applications, to the platform's own endpoints, which check the user's rights in Security.
+import { notification, useAsync, useBlade, usePopup, type IBladeToolbar } from "@vc-shell/framework";
+import { VcBlade, VcButton, VcCard, VcContainer, VcField, VcHint, VcIcon, VcPopover, VcStatus } from "@vc-shell/framework/ui";
+import { computed, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   mcpApi,
   platformApi,
+  type McpSetupAgentApplication,
   type McpSetupAgentClient,
-  type McpSetupEndpoint,
   type McpSetupPlatformRole,
   type McpSetupRole,
   type SecurityResult,
@@ -278,9 +438,9 @@ defineBlade({
 
 const { t } = useI18n({ useScope: "global" });
 const { activeChildParam, openBlade, exposeToChildren } = useBlade();
+const { showConfirmation } = usePopup();
 
-// The names typed for the roles to create, and the platform's answer for each role of the last creation
-const names = ref<Record<string, string>>({});
+// The platform's answer for each role of the last creation
 const results = ref<Record<string, SecurityResult>>({});
 
 const { loading, action: load } = useAsync(async () => {
@@ -302,26 +462,18 @@ const createBlocker = computed(() => {
   return undefined;
 });
 
-const canRename = (role: McpSetupRole) => !!agentSetup.value?.rights.canCreateRoles && isToCreate(role);
-const nameOf = (role: McpSetupRole) => names.value[role.id] ?? role.createPayload.name;
-
-function rename(role: McpSetupRole, value: unknown) {
-  names.value[role.id] = String(value ?? "");
-}
-
 function failureOf(role: McpSetupRole) {
   const result = results.value[role.id];
   return result && !result.succeeded ? (result.errors ?? []).join(" ") : undefined;
 }
 
-// One request per role, as the API prepared it with the name typed for it: the platform creates or refuses each one.
+// One request per role, as the API prepared it: the platform creates or refuses each one. A role refused for a name
+// another role has is created by the next press, once that role is renamed in Security → Roles.
 const { loading: creating, action: createRoles } = useAsync(async () => {
   results.value = {};
   for (const role of rolesToCreate.value) {
-    const name = names.value[role.id];
-    const payload = name === undefined ? role.createPayload : { ...role.createPayload, name: name.trim() };
     try {
-      results.value[role.id] = await platformApi.saveRole(payload);
+      results.value[role.id] = await platformApi.saveRole(role.createPayload);
     } catch (error) {
       results.value[role.id] = { succeeded: false, errors: [(error as Error).message] };
     }
@@ -340,8 +492,11 @@ function openRole(role: McpSetupRole) {
   openBlade({ name: "McpSetupRole", param: role.id });
 }
 
-const clientKey = (endpoint: McpSetupEndpoint, client: McpSetupAgentClient) => `${endpoint.url}|${client.presetId}`;
-const savingClient = ref<string>();
+// A row of the applications is a kind of agent at an MCP endpoint
+const clientKey = (client: McpSetupAgentClient) => `${client.endpoint.url}|${client.presetId}`;
+const deleteKey = (client: McpSetupAgentClient, application: McpSetupAgentApplication) =>
+  `${clientKey(client)}|${application.clientId}`;
+const applicationName = (application: McpSetupAgentApplication) => application.displayName || application.clientId;
 
 // Why the user may not save the application prepared for an agent kind, if they may not: a new one needs the create and
 // update rights, an endpoint added to a stored one the update right
@@ -351,25 +506,183 @@ function applicationBlocker(client: McpSetupAgentClient) {
   return rights?.canUpdateApplications ? undefined : t("MCP.SETUP.ADD_ENDPOINT_NEEDS");
 }
 
+// The save or delete of an application that runs: one runs at a time, its button shows the progress and the others wait
+const runningKey = ref<string>();
+
 // Register: a new application of the agent kind for the endpoint. Add the endpoint: the stored application of the kind
 // with the endpoint added. The response is the saved application, with the client id to hand out.
-const { loading: saving, action: saveApplication } = useAsync(
-  async (args?: { endpoint: McpSetupEndpoint; client: McpSetupAgentClient }) => {
-    const { endpoint, client } = args!;
-    savingClient.value = clientKey(endpoint, client);
+const { loading: saving, action: saveApplication } = useAsync(async (client?: McpSetupAgentClient) => {
+  runningKey.value = clientKey(client!);
+  try {
+    const saved = await platformApi.saveApplication(client!.payload!);
+    notification.success(
+      client!.state === "not-registered"
+        ? t("MCP.SETUP.REGISTERED", { agent: client!.title, clientId: saved.clientId })
+        : t("MCP.SETUP.ENDPOINT_ADDED", { agent: client!.title }),
+    );
+  } catch (error) {
+    notification.error((error as Error).message);
+  }
+  await load();
+});
+
+const { loading: removing, action: removeApplication } = useAsync(
+  async (args?: { client: McpSetupAgentClient; application: McpSetupAgentApplication }) => {
+    const { client, application } = args!;
+    runningKey.value = deleteKey(client, application);
     try {
-      const saved = await platformApi.saveApplication(client.payload!);
-      notification.success(
-        client.state === "not-registered"
-          ? t("MCP.SETUP.REGISTERED", { agent: client.title, clientId: saved.clientId })
-          : t("MCP.SETUP.ENDPOINT_ADDED", { agent: client.title }),
-      );
+      await platformApi.deleteApplication(application.clientId);
+      notification.success(t("MCP.SETUP.APPLICATION_DELETED", { application: applicationName(application) }), {
+        timeout: 2500,
+      });
     } catch (error) {
       notification.error((error as Error).message);
     }
     await load();
   },
 );
+
+const isRunning = (key: string) => (saving.value || removing.value) && runningKey.value === key;
+const isWaiting = (key: string) => (saving.value || removing.value) && runningKey.value !== key;
+
+// Deleting an application disconnects every agent signed in with it at once, at every endpoint it serves, not only at
+// the row's: the user confirms it with all of them.
+async function deleteApplication(client: McpSetupAgentClient, application: McpSetupAgentApplication) {
+  const question = t("MCP.SETUP.CONFIRM_DELETE_APPLICATION", {
+    application: applicationName(application),
+    clientId: application.clientId,
+    resources: application.resources.join(", "),
+  });
+  if (await showConfirmation(question)) await removeApplication({ client, application });
+}
+
+// How to connect the agent of a row (README, "Connect an AI agent"): its steps, with the row's endpoint and the client id
+// to enter, in a popover at the row's button. The commands, the file and the addresses are built here and shown as code:
+// they are never translated.
+const GUIDE_URL = "https://github.com/VirtoCommerce/vc-module-mcp#connect-an-ai-agent";
+const SERVER_NAME = "virto";
+const CONNECTOR_NAME = "Virto Commerce";
+const MCP_COMMAND = "/mcp";
+const VSCODE_FILE = ".vscode/mcp.json";
+// the client id the steps show until the agent kind has an application for the endpoint
+const CLIENT_ID_PLACEHOLDER = "<client id>";
+
+interface GuideStep {
+  /** MCP.SETUP.GUIDE.*: the text, with the endpoint, the client id and the names to type in it as code */
+  key: string;
+  /** A command or a file to copy, under the text */
+  code?: string;
+}
+
+const guideRow = ref<McpSetupAgentClient>();
+const guideAnchor = ref<HTMLElement>();
+const guideShown = ref(false);
+const guidePopover = ref<{ panelEl: HTMLElement | null }>();
+
+function toggleGuide(client: McpSetupAgentClient, event: Event) {
+  if (guideShown.value && guideRow.value === client) {
+    guideShown.value = false;
+    return;
+  }
+  guideRow.value = client;
+  guideAnchor.value = event.currentTarget as HTMLElement;
+  guideShown.value = true;
+}
+
+// The client id the agent enters: of the application that lists the endpoint, or of the one the endpoint is added to;
+// none before the agent kind is registered
+function guideClientId(client: McpSetupAgentClient) {
+  if (client.state === "registered") return client.applications[0].clientId;
+  if (client.state === "other-endpoint") return client.payload?.clientId;
+  return undefined;
+}
+
+function guideSteps(client: McpSetupAgentClient, clientId = CLIENT_ID_PLACEHOLDER): GuideStep[] {
+  const url = client.endpoint.url;
+  const first: GuideStep[] = [];
+  if (client.state === "other-endpoint") first.push({ key: "MCP.SETUP.GUIDE.ADD_ENDPOINT_FIRST" });
+  if (client.state === "not-registered") first.push({ key: "MCP.SETUP.GUIDE.REGISTER_FIRST" });
+
+  switch (client.presetId) {
+    case "claude-code": {
+      // Claude Code listens for the end of the sign-in on the port of its redirect URI, http://localhost:65111/callback
+      const port = new URL(client.redirectUris[0]).port;
+      const callbackPort = port ? ` --callback-port ${port}` : "";
+      return [
+        ...first,
+        {
+          key: "MCP.SETUP.GUIDE.CLAUDE_CODE_RUN",
+          code: `claude mcp add --transport http ${SERVER_NAME} ${url} --client-id ${clientId}${callbackPort}`,
+        },
+        { key: "MCP.SETUP.GUIDE.CLAUDE_CODE_SIGN_IN" },
+      ];
+    }
+    case "claude":
+      return [
+        ...first,
+        { key: "MCP.SETUP.GUIDE.CLAUDE_OPEN" },
+        { key: "MCP.SETUP.GUIDE.CLAUDE_NAME_URL" },
+        { key: "MCP.SETUP.GUIDE.CLAUDE_CLIENT_ID" },
+        { key: "MCP.SETUP.GUIDE.CLAUDE_CONNECT" },
+      ];
+    case "chatgpt":
+      return [
+        ...first,
+        { key: "MCP.SETUP.GUIDE.CHATGPT_OPEN" },
+        { key: "MCP.SETUP.GUIDE.CHATGPT_URL" },
+        { key: "MCP.SETUP.GUIDE.CHATGPT_SIGN_IN" },
+      ];
+    case "vscode":
+      return [
+        ...first,
+        {
+          key: "MCP.SETUP.GUIDE.VSCODE_ADD",
+          code: JSON.stringify({ servers: { [SERVER_NAME]: { type: "http", url } } }, null, 2),
+        },
+        { key: "MCP.SETUP.GUIDE.VSCODE_START" },
+      ];
+    // a kind of agent a module or a solution adds
+    default:
+      return [...first, { key: "MCP.SETUP.GUIDE.OTHER" }];
+  }
+}
+
+const guide = computed(() => {
+  const client = guideRow.value;
+  if (!client) return undefined;
+  const clientId = guideClientId(client);
+  return {
+    title: t("MCP.SETUP.HOW_TO_CONNECT", { agent: client.title }),
+    url: client.endpoint.url,
+    clientId,
+    redirectUris: client.redirectUris,
+    steps: guideSteps(client, clientId),
+  };
+});
+
+// The popover sits at the end of the page: a keyboard user lands in it when it opens, and back on the row's button when it
+// closes
+watch(
+  () => guidePopover.value?.panelEl,
+  (panel) => panel?.querySelector<HTMLElement>("a[href], button:not([disabled])")?.focus(),
+  { flush: "post" },
+);
+watch(guideShown, (shown) => {
+  const focused = document.activeElement;
+  if (!shown && (focused === document.body || guidePopover.value?.panelEl?.contains(focused))) guideAnchor.value?.focus();
+});
+
+// The copy button that has just copied shows a check for a second, as the one of a field does
+const copied = ref<string>();
+const copyIcon = (key: string) => (copied.value === key ? "lucide-check" : "lucide-copy");
+
+async function copy(key: string, text: string) {
+  await navigator.clipboard?.writeText(text);
+  copied.value = key;
+  setTimeout(() => {
+    if (copied.value === key) copied.value = undefined;
+  }, 1000);
+}
 
 load();
 
@@ -397,7 +710,8 @@ exposeToChildren({ reload: () => load() });
     padding: 16px;
   }
 
-  &__roles {
+  &__roles,
+  &__clients {
     display: flex;
     flex-direction: column;
     border: 1px solid var(--neutrals-200);
@@ -405,9 +719,9 @@ exposeToChildren({ reload: () => load() });
     overflow: hidden;
   }
 
-  &__role {
+  &__role,
+  &__client {
     display: grid;
-    grid-template-columns: minmax(140px, 1.4fr) minmax(0, 1.2fr) 88px 56px minmax(0, 1.6fr) minmax(0, 1.2fr) 24px;
     align-items: center;
     gap: 12px;
     padding: 10px 12px;
@@ -426,6 +740,10 @@ exposeToChildren({ reload: () => load() });
       font-weight: 600;
       text-transform: uppercase;
     }
+  }
+
+  &__role {
+    grid-template-columns: minmax(140px, 1.4fr) minmax(0, 1.2fr) 88px 56px minmax(0, 1.6fr) minmax(0, 1.2fr) 24px;
 
     &--item {
       cursor: pointer;
@@ -441,9 +759,18 @@ exposeToChildren({ reload: () => load() });
     }
   }
 
+  // the cells of an application hold several lines, from the top
+  &__client {
+    grid-template-columns: minmax(120px, 1fr) minmax(0, 1.5fr) minmax(0, 1.3fr) minmax(0, 1.6fr);
+    align-items: start;
+
+    &--head {
+      align-items: center;
+    }
+  }
+
   &__name,
   &__lines,
-  &__client-ids,
   &__scope {
     display: flex;
     flex-direction: column;
@@ -451,6 +778,23 @@ exposeToChildren({ reload: () => load() });
     min-width: 0;
   }
 
+  // a status with the button that changes it, each as wide as its content
+  &__stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  &__applications {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  &__agent,
   &__state {
     display: flex;
     align-items: flex-start;
@@ -477,36 +821,16 @@ exposeToChildren({ reload: () => load() });
     font-size: 13px;
   }
 
+  &__serves {
+    color: var(--neutrals-500);
+    font-size: 12px;
+  }
+
   &__action {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 12px;
-  }
-
-  &__endpoint {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 12px 14px;
-    border: 1px solid var(--neutrals-200);
-    border-radius: 8px;
-  }
-
-  &__client {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding-top: 12px;
-    border-top: 1px solid var(--neutrals-200);
-  }
-
-  &__client-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
   }
 
   &__scope {
@@ -526,10 +850,82 @@ exposeToChildren({ reload: () => load() });
     font-size: 12px;
   }
 
+  // How to connect: the popover is moved out of the page, so these classes stand on their own
+  &__guide {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px 16px 16px;
+    font-size: 13px;
+    line-height: 20px;
+
+    code {
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: var(--neutrals-100);
+      font-size: 12px;
+      word-break: break-all;
+    }
+  }
+
+  &__steps {
+    margin: 0;
+    padding-inline-start: 20px;
+    list-style: decimal;
+
+    li + li {
+      margin-top: 8px;
+    }
+  }
+
+  &__copy {
+    vertical-align: middle;
+  }
+
+  &__snippet {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+    margin-top: 6px;
+
+    pre {
+      flex: 1 1 auto;
+      min-width: 0;
+      margin: 0;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: var(--neutrals-100);
+      font-size: 12px;
+      line-height: 18px;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    code {
+      padding: 0;
+      background: none;
+    }
+  }
+
+  &__guide-link {
+    display: inline-flex;
+    align-self: flex-start;
+    align-items: center;
+    gap: 4px;
+    color: var(--link-text-color);
+    text-decoration: none;
+
+    &:hover {
+      color: var(--link-text-color-hover);
+      text-decoration: underline;
+    }
+  }
+
   @media (max-width: 767px) {
     padding: 12px;
 
-    &__role {
+    &__role,
+    &__client {
       grid-template-columns: 1fr;
       gap: 6px;
 

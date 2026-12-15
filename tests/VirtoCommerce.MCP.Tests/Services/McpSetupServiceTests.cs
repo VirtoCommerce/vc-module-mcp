@@ -46,12 +46,29 @@ public class McpSetupServiceTests
 
     private static readonly string[] _rights =
     [
-        PlatformPermissions.SecurityQuery, McpSetupService.RolesCreatePermission, McpSetupService.RolesUpdatePermission,
+        PlatformPermissions.SecurityQuery, PlatformPermissions.SecurityRolesCreate, PlatformPermissions.SecurityRolesUpdate, PlatformPermissions.SecurityRolesDelete,
         PlatformPermissions.SecurityOAuthApplicationsRead, PlatformPermissions.SecurityOAuthApplicationsCreate, PlatformPermissions.SecurityOAuthApplicationsUpdate,
+        PlatformPermissions.SecurityOAuthApplicationsDelete,
     ];
 
     private readonly List<string> _registered = [AccessPermission, FixtureTools.ReadPermission, FixtureTools.UpdatePermission, .. _rights];
+    private readonly List<McpRole> _roles =
+    [
+        new McpRole
+        {
+            Id = RoleId,
+            ModuleId = "Fixture.Items",
+            Name = "Item manager",
+            Description = "Manages items.",
+            Permissions = [new McpRolePermission { Name = AccessPermission }, new McpRolePermission { Name = FixtureTools.ReadPermission }, new McpRolePermission { Name = UnknownPermission }],
+        },
+    ];
     private readonly List<McpRoleAddition> _additions = [new McpRoleAddition { RoleId = RoleId, ModuleId = "Fixture.Updates", Permissions = [new McpRolePermission { Name = FixtureTools.UpdatePermission }] }];
+    private readonly List<OAuthResource> _resources =
+    [
+        new OAuthResource { Uri = Endpoint, Title = "Back office", Kind = McpOAuthResourceProvider.ResourceKind },
+        new OAuthResource { Uri = "https://admin.example.com/api", Title = "API", Kind = "api" },
+    ];
     private readonly List<Role> _platformRoles = [];
     private readonly Dictionary<string, int> _holders = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(string Id, OpenIddictApplicationDescriptor Descriptor, bool SelfRegistered)> _applications = [];
@@ -183,15 +200,33 @@ public class McpSetupServiceTests
         var setup = await GetSetupAsync(McpTestUser.WithPermissions("manager", ModuleConstants.Security.Permissions.Manage));
 
         // Assert
-        Assert.Equal((false, false, false, false, false, false), (setup.Rights.CanReadRoles, setup.Rights.CanCreateRoles, setup.Rights.CanUpdateRoles,
-            setup.Rights.CanReadApplications, setup.Rights.CanRegisterApplications, setup.Rights.CanUpdateApplications));
+        Assert.Empty(HeldRights(setup.Rights));
         var role = setup.Roles.Single();
         Assert.Null(role.State);
         Assert.Empty(role.PlatformRoles);
         Assert.NotNull(role.CreatePayload);
-        Assert.Empty(setup.Endpoints.Single().AgentClients);
+        Assert.Empty(setup.AgentClients);
         _roleSearch.Verify(x => x.SearchRolesAsync(It.IsAny<RoleSearchCriteria>()), Times.Never);
         _applicationManager.Verify(x => x.ListAsync(It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // Each right is the platform's permission for that action, so the screen offers an action only to a user the platform
+    // lets do it.
+    [Theory]
+    [InlineData(PlatformPermissions.SecurityQuery, nameof(McpSetupRights.CanReadRoles))]
+    [InlineData(PlatformPermissions.SecurityRolesCreate, nameof(McpSetupRights.CanCreateRoles))]
+    [InlineData(PlatformPermissions.SecurityRolesUpdate, nameof(McpSetupRights.CanUpdateRoles))]
+    [InlineData(PlatformPermissions.SecurityRolesDelete, nameof(McpSetupRights.CanDeleteRoles))]
+    [InlineData(PlatformPermissions.SecurityOAuthApplicationsRead, nameof(McpSetupRights.CanReadApplications))]
+    [InlineData(PlatformPermissions.SecurityOAuthApplicationsUpdate, nameof(McpSetupRights.CanUpdateApplications))]
+    [InlineData(PlatformPermissions.SecurityOAuthApplicationsDelete, nameof(McpSetupRights.CanDeleteApplications))]
+    public async Task GetSetup_Should_GrantEachRight_ByItsOwnPermission(string permission, string right)
+    {
+        // Act
+        var rights = (await GetSetupAsync(McpTestUser.WithPermissions("user", permission))).Rights;
+
+        // Assert
+        Assert.Equal([right], HeldRights(rights));
     }
 
     // Adding an endpoint to an application changes it, which needs only the right to change applications.
@@ -223,19 +258,22 @@ public class McpSetupServiceTests
         Assert.False(other.IsApprover);
     }
 
-    // The rights to create and change roles exist since platform 3.1111.0: on an older platform nobody holds them.
+    // The roles the platform has come first, and the missing ones, which the screen creates, last; each group by name.
     [Fact]
-    public async Task GetSetup_Should_HoldNoRight_ThePlatformDoesNotRegister()
+    public async Task GetSetup_Should_ListTheMissingRolesLast_EachGroupByName()
     {
         // Arrange
-        _registered.Remove(McpSetupService.RolesCreatePermission);
+        _roles.Add(DeclaredRole("zeta-manager", "Zeta manager"));
+        _roles.Add(DeclaredRole("alpha-manager", "Alpha manager"));
+        _platformRoles.Add(PlatformRole("role-1", "Everything about items", AccessPermission, FixtureTools.ReadPermission, FixtureTools.UpdatePermission));
 
         // Act
-        var rights = (await GetSetupAsync()).Rights;
+        var roles = (await GetSetupAsync()).Roles;
 
         // Assert
-        Assert.False(rights.CanCreateRoles);
-        Assert.True(rights.CanReadRoles);
+        Assert.Equal(
+            [("Item manager", McpSetupRoleStates.Covered), ("Alpha manager", McpSetupRoleStates.Missing), ("Zeta manager", McpSetupRoleStates.Missing)],
+            roles.Select(x => (x.Name, x.State)));
     }
 
     [Fact]
@@ -246,14 +284,22 @@ public class McpSetupServiceTests
         AddApplication("app-2", "chatgpt-client", ChatGptRedirect, OtherEndpoint, secret: "s3cret");
 
         // Act
-        var clients = (await GetSetupAsync()).Endpoints.Single().AgentClients.ToDictionary(x => x.PresetId);
+        var clients = (await GetSetupAsync()).AgentClients.ToDictionary(x => x.PresetId);
 
         // Assert
-        Assert.Equal((McpSetupAgentClientStates.Registered, "claude-client"), (clients["claude-code"].State, clients["claude-code"].ClientIds.Single()));
-        Assert.Null(clients["claude-code"].Payload);
+        var claudeCode = clients["claude-code"];
+        Assert.Equal(McpSetupAgentClientStates.Registered, claudeCode.State);
+        var claudeApplication = Assert.Single(claudeCode.Applications);
+        Assert.Equal(("claude-client", "claude-client"), (claudeApplication.ClientId, claudeApplication.DisplayName));
+        Assert.Equal([Endpoint], claudeApplication.Resources);
+        Assert.Null(claudeCode.Payload);
 
+        // The application as stored: the endpoint is added only to the payload
         var chatGpt = clients["chatgpt"];
-        Assert.Equal((McpSetupAgentClientStates.OtherEndpoint, "chatgpt-client"), (chatGpt.State, chatGpt.ClientIds.Single()));
+        Assert.Equal(McpSetupAgentClientStates.OtherEndpoint, chatGpt.State);
+        var chatGptApplication = Assert.Single(chatGpt.Applications);
+        Assert.Equal("chatgpt-client", chatGptApplication.ClientId);
+        Assert.Equal([OtherEndpoint], chatGptApplication.Resources);
         Assert.Equal("chatgpt-client", chatGpt.Payload.ClientId);
         Assert.Contains("rsrc:" + Endpoint, chatGpt.Payload.Permissions);
         Assert.Contains("rsrc:" + OtherEndpoint, chatGpt.Payload.Permissions);
@@ -261,6 +307,7 @@ public class McpSetupServiceTests
 
         var vsCode = clients["vscode"];
         Assert.Equal(McpSetupAgentClientStates.NotRegistered, vsCode.State);
+        Assert.Empty(vsCode.Applications);
         Assert.True(Guid.TryParse(vsCode.Payload.ClientId, out _));
         Assert.Equal(("VS Code", OpenIddictConstants.ClientTypes.Public, OpenIddictConstants.ConsentTypes.Explicit),
             (vsCode.Payload.DisplayName, vsCode.Payload.ClientType, vsCode.Payload.ConsentType));
@@ -280,11 +327,30 @@ public class McpSetupServiceTests
         AddApplication("app-2", "chatgpt-client", ChatGptRedirect, Endpoint, clientType: OpenIddictConstants.ClientTypes.Confidential);
 
         // Act
-        var clients = (await GetSetupAsync()).Endpoints.Single().AgentClients.ToDictionary(x => x.PresetId);
+        var clients = (await GetSetupAsync()).AgentClients.ToDictionary(x => x.PresetId);
 
         // Assert
         Assert.Equal(McpSetupAgentClientStates.NotRegistered, clients["claude-code"].State);
         Assert.Equal(McpSetupAgentClientStates.NotRegistered, clients["chatgpt"].State);
+    }
+
+    // One row per endpoint and kind of agent, by agent and then by endpoint, so the rows of an agent stay together.
+    [Fact]
+    public async Task GetSetup_Should_ListTheAgentRows_ByAgentThenEndpoint_EachWithItsEndpoint()
+    {
+        // Arrange
+        _resources.Insert(0, new OAuthResource { Uri = OtherEndpoint, Title = "Vendor portal", Kind = McpOAuthResourceProvider.ResourceKind });
+
+        // Act
+        var clients = (await GetSetupAsync()).AgentClients;
+
+        // Assert
+        Assert.Equal(
+        [
+            ("ChatGPT", "Back office", Endpoint), ("ChatGPT", "Vendor portal", OtherEndpoint),
+            ("Claude Code", "Back office", Endpoint), ("Claude Code", "Vendor portal", OtherEndpoint),
+            ("VS Code", "Back office", Endpoint), ("VS Code", "Vendor portal", OtherEndpoint),
+        ], clients.Select(x => (x.Title, x.Endpoint.Title, x.Endpoint.Url)));
     }
 
     // The platform's POST of an application changes the application of a client id that exists.
@@ -298,7 +364,7 @@ public class McpSetupServiceTests
         _presets.RemoveAll(x => x.Id != "vscode");
 
         // Act
-        var client = (await GetSetupAsync()).Endpoints.Single().AgentClients.Single();
+        var client = (await GetSetupAsync()).AgentClients.Single();
 
         // Assert
         Assert.NotNull(client.Payload.ClientId);
@@ -312,7 +378,7 @@ public class McpSetupServiceTests
         _presets.Add(new McpAgentClientPreset { Id = "claude-code", Title = "Claude Code on port 65112", RedirectUris = ["http://localhost:65112/callback"] });
 
         // Act
-        var clients = (await GetSetupAsync()).Endpoints.Single().AgentClients;
+        var clients = (await GetSetupAsync()).AgentClients;
 
         // Assert
         var claudeCode = Assert.Single(clients, x => x.PresetId == "claude-code");
@@ -364,15 +430,7 @@ public class McpSetupServiceTests
         scopeRegistry.Setup(x => x.Scopes).Returns([scope]);
         scopeRegistry.Setup(x => x.GetScope(McpScopes.Admin)).Returns(scope);
 
-        var role = new McpRole
-        {
-            Id = RoleId,
-            ModuleId = "Fixture.Items",
-            Name = "Item manager",
-            Description = "Manages items.",
-            Permissions = [new McpRolePermission { Name = AccessPermission }, new McpRolePermission { Name = FixtureTools.ReadPermission }, new McpRolePermission { Name = UnknownPermission }],
-        };
-        var roleAssembler = new McpRoleAssembler([role], _additions, [], registrar.Object);
+        var roleAssembler = new McpRoleAssembler(_roles, _additions, [], registrar.Object);
 
         var toolCatalog = new McpToolCatalog(provider.GetServices<McpServerTool>(), []);
         var availability = new Mock<IMcpToolAvailabilityService>();
@@ -389,11 +447,7 @@ public class McpSetupServiceTests
             .ReturnsAsync((UserSearchCriteria criteria) => new UserSearchResult { TotalCount = criteria.OnlyUnlocked ? _holders.GetValueOrDefault(criteria.Roles.Single()) : -1 });
 
         var resources = new Mock<IOAuthResourceProvider>();
-        resources.Setup(x => x.GetResourcesAsync(It.IsAny<OAuthResourceContext>(), It.IsAny<CancellationToken>())).ReturnsAsync(
-        [
-            new OAuthResource { Uri = Endpoint, Title = "Back office", Kind = McpOAuthResourceProvider.ResourceKind },
-            new OAuthResource { Uri = "https://admin.example.com/api", Title = "API", Kind = "api" },
-        ]);
+        resources.Setup(x => x.GetResourcesAsync(It.IsAny<OAuthResourceContext>(), It.IsAny<CancellationToken>())).ReturnsAsync(() => _resources.ToList());
 
         return new McpSetupService(authorizationService, roleAssembler, registrar.Object, scopeRegistry.Object, toolCatalog, toolList, _roleSearch.Object,
             roleManager.Object, userSearch.Object, _applicationManager.Object, [resources.Object], _presets);
@@ -416,6 +470,17 @@ public class McpSetupServiceTests
         target.DisplayName = source.DisplayName;
         target.RedirectUris.UnionWith(source.RedirectUris);
         target.Permissions.UnionWith(source.Permissions);
+    }
+
+    // A role of one permission no module registers: no platform role relates to it
+    private static McpRole DeclaredRole(string id, string name)
+    {
+        return new McpRole { Id = id, ModuleId = "Fixture.Items", Name = name, Permissions = [new McpRolePermission { Name = id + ":read" }] };
+    }
+
+    private static IList<string> HeldRights(McpSetupRights rights)
+    {
+        return typeof(McpSetupRights).GetProperties().Where(x => (bool)x.GetValue(rights)).Select(x => x.Name).ToList();
     }
 
     private static Role PlatformRole(string id, string name, params object[] permissions)
