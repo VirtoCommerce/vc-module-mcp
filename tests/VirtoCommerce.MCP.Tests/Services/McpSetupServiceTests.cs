@@ -18,7 +18,6 @@ using Moq;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
 using VirtoCommerce.MCP.Core;
-using VirtoCommerce.MCP.Core.Attributes;
 using VirtoCommerce.MCP.Core.Extensions;
 using VirtoCommerce.MCP.Core.Models;
 using VirtoCommerce.MCP.Core.Roles;
@@ -445,6 +444,22 @@ public class McpSetupServiceTests
         Assert.Equal(["delete_item", "generate_codes", "pause_item"], scope.Tools);
     }
 
+    // A tool every signed-in user may call needs no role: with no role declared, the tools without role are the ones that
+    // need a permission ([McpPermission], or [Authorize] with a policy).
+    [Fact]
+    public async Task GetSetup_Should_LeaveOutOfTheToolsWithoutRole_TheOnesThatNeedNoPermission()
+    {
+        // Arrange
+        _roles.Clear();
+
+        // Act
+        var setup = await GetSetupAsync();
+
+        // Assert
+        var scope = Assert.Single(setup.ToolsWithoutRole);
+        Assert.Equal(["delete_item", "generate_codes", "get_store_report", "pause_item", "search_items"], scope.Tools);
+    }
+
     // The holders who may sign in: the locked-out ones are left out, and a user whose lockout is disabled counts.
     [Fact]
     public async Task GetSetup_Should_CountTheHoldersWhoMaySignIn()
@@ -608,17 +623,5 @@ public class McpSetupServiceTests
         }
 
         return result;
-    }
-}
-
-// A tool that needs a permission in another scope: the admin scope does not show it, so no role there has to open it
-[McpServerToolType]
-[McpScope("other")]
-public sealed class OtherScopeTools
-{
-    [McpServerTool(Name = "archive_items"), Authorize(FixtureTools.UpdatePermission)]
-    public static string ArchiveItems()
-    {
-        return "archived";
     }
 }

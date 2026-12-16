@@ -7,6 +7,7 @@ using ModelContextProtocol.Server;
 using VirtoCommerce.MCP.Core.Models;
 using VirtoCommerce.MCP.Core.Services;
 using VirtoCommerce.MCP.Web.Models;
+using VirtoCommerce.Platform.Core.Common;
 
 namespace VirtoCommerce.MCP.Web.Services;
 
@@ -28,11 +29,11 @@ public class McpToolListService(
         // By whether the tool is switched off
         var tools = toolCatalog.GetSessionTools(scope).ToLookup(x => McpToolAvailabilityService.IsDisabled(disabledToolNames, x.ProtocolTool.Name));
 
-        return new McpToolList
-        {
-            Listed = await GetListedAsync(user, isApprover, tools[false]),
-            SwitchedOff = await GetListedAsync(user, isApprover, tools[true]),
-        };
+        var result = AbstractTypeFactory<McpToolList>.TryCreateInstance();
+        result.Listed = await GetListedAsync(user, isApprover, tools[false]);
+        result.SwitchedOff = await GetListedAsync(user, isApprover, tools[true]);
+
+        return result;
     }
 
     // The tools listed for the user, sorted by name.

@@ -123,6 +123,7 @@ Deleting cuts people and agents off. An agent signed in with a deleted applicati
 
 | Finding | Severity | Fix |
 | --- | --- | --- |
+| No endpoint to hand out: every MCP scope is disabled, or their OAuth resources could not be read | critical | Enable a scope (`MCP:Scopes:{scope}:Enabled`), then a restart; the platform log names a resource provider that failed |
 | An endpoint is missing from `Authorization:Resources` | critical | The line to set, then a restart |
 | An endpoint has no public origin, outside Development | critical | `MCP:PublicOrigin`, or `MCP:Scopes:{scope}:PublicOrigin`, then a restart |
 | A tool that starts background jobs is installed without `VirtoCommerce.BackgroundJobs` | critical | Install the module |

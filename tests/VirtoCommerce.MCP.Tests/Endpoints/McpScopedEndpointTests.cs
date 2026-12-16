@@ -37,6 +37,7 @@ using VirtoCommerce.MCP.Core.Extensions;
 using VirtoCommerce.MCP.Core.Models;
 using VirtoCommerce.MCP.Core.Services;
 using VirtoCommerce.MCP.Data.Services;
+using VirtoCommerce.MCP.Testing;
 using VirtoCommerce.MCP.Web.Extensions;
 using VirtoCommerce.MCP.Web.Filters;
 using VirtoCommerce.MCP.Web.Services;
@@ -253,7 +254,7 @@ public sealed class McpScopedEndpointTests : IAsyncLifetime
 
         // Act
         var listed = ToolNames(await CallAsync(Token(permissions: granted), ToolsList()));
-        var tools = await toolListService.GetToolsAsync(McpSetupService.CreateRolePrincipal(granted), adminScope);
+        var tools = await toolListService.GetToolsAsync(McpTestUser.WithPermissions("role-holder", granted), adminScope);
 
         // Assert
         Assert.NotEmpty(listed);

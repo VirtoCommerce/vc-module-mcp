@@ -42,14 +42,11 @@ public class McpReadinessCheck(
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        var result = new McpReadiness
-        {
-            Endpoints = context.Endpoints
-                .Select(x => new McpReadinessEndpoint { Title = x.Title, Url = x.Url, IsTokenResource = IsTokenResource(x.Url) })
-                .ToList(),
-        };
+        var result = AbstractTypeFactory<McpReadiness>.TryCreateInstance();
+        result.Endpoints = context.Endpoints.Select(GetEndpoint).ToList();
         var findings = new List<McpFinding>();
 
+        findings.AddRange(GetEndpointFindings(result.Endpoints));
         findings.AddRange(GetTokenResourceFindings(result.Endpoints));
         findings.AddRange(GetPublicOriginFindings());
         findings.AddRange(GetBackgroundJobsFindings());
@@ -94,11 +91,40 @@ public class McpReadinessCheck(
         return result;
     }
 
+    // An endpoint to hand out, with whether the platform issues tokens for it
+    protected virtual McpReadinessEndpoint GetEndpoint(McpSetupEndpoint endpoint)
+    {
+        var result = AbstractTypeFactory<McpReadinessEndpoint>.TryCreateInstance();
+        result.Title = endpoint.Title;
+        result.Url = endpoint.Url;
+        result.IsTokenResource = IsTokenResource(endpoint.Url);
+
+        return result;
+    }
+
     // As OpenIddict takes a resource indicator: a registered resource's absolute URI, compared ordinally
     protected virtual bool IsTokenResource(string url)
     {
         return Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
                serverOptions.Value.Resources.Any(x => string.Equals(x.AbsoluteUri, uri.AbsoluteUri, StringComparison.Ordinal));
+    }
+
+    // Without an endpoint an agent has nothing to connect to: every MCP scope is disabled (the registry serves the enabled
+    // ones only), or the OAuth resources of the enabled ones could not be read.
+    protected virtual IList<McpFinding> GetEndpointFindings(IList<McpReadinessEndpoint> endpoints)
+    {
+        if (endpoints.Count > 0)
+        {
+            return [];
+        }
+
+        var finding = CreateFinding(McpReadinessFindingIds.NoEndpoint, McpFindingSeverities.Critical, "No MCP endpoint to hand out");
+        finding.Why = "Agents have no address to connect to.";
+        finding.Evidence = "No MCP scope is enabled, or the OAuth resources of the enabled ones could not be read.";
+        finding.Fix = "Enable an MCP scope (MCP:Scopes:{scope}:Enabled), then restart the platform. When one is enabled, the platform log names the OAuth resource provider that failed.";
+        finding.Category = "configuration";
+
+        return [finding];
     }
 
     // The fix gives the whole line Authorization:Resources needs: what it lists now and the endpoints it lacks.
@@ -115,22 +141,22 @@ public class McpReadinessCheck(
             .Distinct(StringComparer.Ordinal)
             .Select(x => $"\"{x}\"");
         var line = $"\"Resources\": [ {string.Join(", ", resources)} ]";
+        var result = new List<McpFinding>();
 
-        return missing
-            .Select(endpoint => new McpFinding
-            {
-                Id = McpReadinessFindingIds.EndpointNotTokenResource,
-                Severity = McpFindingSeverities.Critical,
-                Title = $"Tokens are not issued for {endpoint.Url}",
-                Why = "Agents cannot sign in to the endpoint: the sign-in fails with invalid_target, or the endpoint refuses the token.",
-                Evidence = "Authorization:Resources in appsettings.json does not list it.",
-                Fix = $"In the Authorization section of appsettings.json, set {line}, then restart the platform.",
-                Category = "configuration",
-                ObjectType = "endpoint",
-                ObjectId = endpoint.Url,
-                ObjectName = endpoint.Title,
-            })
-            .ToList();
+        foreach (var endpoint in missing)
+        {
+            var finding = CreateFinding(McpReadinessFindingIds.EndpointNotTokenResource, McpFindingSeverities.Critical, $"Tokens are not issued for {endpoint.Url}");
+            finding.Why = "Agents cannot sign in to the endpoint: the sign-in fails with invalid_target, or the endpoint refuses the token.";
+            finding.Evidence = "Authorization:Resources in appsettings.json does not list it.";
+            finding.Fix = $"In the Authorization section of appsettings.json, set {line}, then restart the platform.";
+            finding.Category = "configuration";
+            finding.ObjectType = "endpoint";
+            finding.ObjectId = endpoint.Url;
+            finding.ObjectName = endpoint.Title;
+            result.Add(finding);
+        }
+
+        return result;
     }
 
     // The startup log's own rule (Module.FindScopesWithoutPublicOrigin): outside Development, such an endpoint refuses tokens.
@@ -141,21 +167,22 @@ public class McpReadinessCheck(
             return [];
         }
 
-        return Module.FindScopesWithoutPublicOrigin(serviceProvider)
-            .Select(scope => new McpFinding
-            {
-                Id = McpReadinessFindingIds.NoPublicOrigin,
-                Severity = McpFindingSeverities.Critical,
-                Title = $"{GetName(scope)} has no public origin",
-                Why = "The endpoint refuses every token until it has one.",
-                Evidence = $"Neither MCP:PublicOrigin nor MCP:Scopes:{scope.Name}:PublicOrigin is set.",
-                Fix = $"Set MCP:PublicOrigin, or MCP:Scopes:{scope.Name}:PublicOrigin for this endpoint, to the platform's public address, then restart the platform.",
-                Category = "configuration",
-                ObjectType = "scope",
-                ObjectId = scope.Name,
-                ObjectName = GetName(scope),
-            })
-            .ToList();
+        var result = new List<McpFinding>();
+
+        foreach (var scope in Module.FindScopesWithoutPublicOrigin(serviceProvider))
+        {
+            var finding = CreateFinding(McpReadinessFindingIds.NoPublicOrigin, McpFindingSeverities.Critical, $"{GetName(scope)} has no public origin");
+            finding.Why = "The endpoint refuses every token until it has one.";
+            finding.Evidence = $"Neither MCP:PublicOrigin nor MCP:Scopes:{scope.Name}:PublicOrigin is set.";
+            finding.Fix = $"Set MCP:PublicOrigin, or MCP:Scopes:{scope.Name}:PublicOrigin for this endpoint, to the platform's public address, then restart the platform.";
+            finding.Category = "configuration";
+            finding.ObjectType = "scope";
+            finding.ObjectId = scope.Name;
+            finding.ObjectName = GetName(scope);
+            result.Add(finding);
+        }
+
+        return result;
     }
 
     // The job dispatcher's own test: without an IBackgroundJob service, a tool that starts a job refuses to run.
@@ -179,20 +206,14 @@ public class McpReadinessCheck(
             return [];
         }
 
-        return
-        [
-            new McpFinding
-            {
-                Id = McpReadinessFindingIds.BackgroundJobsMissing,
-                Severity = McpFindingSeverities.Critical,
-                Title = "Background Jobs is not installed",
-                Why = "The tools that change many objects at once answer that background jobs are not available.",
-                Evidence = $"Tools that start background jobs: {string.Join(", ", tools)}.",
-                Fix = "Install the Background Jobs module (VirtoCommerce.BackgroundJobs).",
-                Screen = "Configuration → Modules",
-                Category = "modules",
-            },
-        ];
+        var finding = CreateFinding(McpReadinessFindingIds.BackgroundJobsMissing, McpFindingSeverities.Critical, "Background Jobs is not installed");
+        finding.Why = "The tools that change many objects at once answer that background jobs are not available.";
+        finding.Evidence = $"Tools that start background jobs: {string.Join(", ", tools)}.";
+        finding.Fix = "Install the Background Jobs module (VirtoCommerce.BackgroundJobs).";
+        finding.Screen = "Configuration → Modules";
+        finding.Category = "modules";
+
+        return [finding];
     }
 
     protected virtual IList<McpFinding> GetRoleFindings(IList<McpSetupRole> roles)
@@ -237,55 +258,49 @@ public class McpReadinessCheck(
 
     protected virtual McpFinding CreateRoleFinding(McpSetupRole role, string id, string title, string why, string evidence, string fix, string screen)
     {
-        return new McpFinding
-        {
-            Id = id,
-            Severity = McpFindingSeverities.Warning,
-            Title = title,
-            Why = why,
-            Evidence = evidence,
-            Fix = fix,
-            Screen = screen,
-            Category = "roles",
-            ObjectType = "role",
-            ObjectId = role.Id,
-            ObjectName = role.Name,
-        };
+        var result = CreateFinding(id, McpFindingSeverities.Warning, title);
+        result.Why = why;
+        result.Evidence = evidence;
+        result.Fix = fix;
+        result.Screen = screen;
+        result.Category = "roles";
+        result.ObjectType = "role";
+        result.ObjectId = role.Id;
+        result.ObjectName = role.Name;
+
+        return result;
     }
 
     protected virtual IList<McpFinding> GetApplicationFindings(IList<McpSetupEndpoint> endpoints, ISet<string> applicationResources)
     {
-        return endpoints
-            .Where(x => !applicationResources.Contains(x.Url))
-            .Select(endpoint => new McpFinding
-            {
-                Id = McpReadinessFindingIds.NoOAuthApplication,
-                Severity = McpFindingSeverities.Warning,
-                Title = $"No OAuth application lists {endpoint.Url}",
-                Why = "Agents cannot sign in to it, other than the ones that register themselves where the endpoint allows them.",
-                Fix = "Register the agents' applications for it.",
-                Screen = "Agent setup → OAuth applications",
-                Category = "applications",
-                ObjectType = "endpoint",
-                ObjectId = endpoint.Url,
-                ObjectName = endpoint.Title,
-            })
-            .ToList();
+        var result = new List<McpFinding>();
+
+        foreach (var endpoint in endpoints.Where(x => !applicationResources.Contains(x.Url)))
+        {
+            var finding = CreateFinding(McpReadinessFindingIds.NoOAuthApplication, McpFindingSeverities.Warning, $"No OAuth application lists {endpoint.Url}");
+            finding.Why = "Agents cannot sign in to it, other than the ones that register themselves where the endpoint allows them.";
+            finding.Fix = "Register the agents' applications for it.";
+            finding.Screen = "Agent setup → OAuth applications";
+            finding.Category = "applications";
+            finding.ObjectType = "endpoint";
+            finding.ObjectId = endpoint.Url;
+            finding.ObjectName = endpoint.Title;
+            result.Add(finding);
+        }
+
+        return result;
     }
 
     protected virtual McpFinding GetSelfApprovalFinding()
     {
-        return new McpFinding
-        {
-            Id = McpReadinessFindingIds.SelfApprovalOn,
-            Severity = McpFindingSeverities.Info,
-            Title = "People approve their own changes",
-            Why = "A change an agent makes for a person needs nobody else's look.",
-            Evidence = "MCP.Approval.AllowSelfApproval is on.",
-            Fix = "Turn it off, unless one administrator runs the platform or it is a demo.",
-            Screen = "Settings → MCP → Approval",
-            Category = "approval",
-        };
+        var result = CreateFinding(McpReadinessFindingIds.SelfApprovalOn, McpFindingSeverities.Info, "People approve their own changes");
+        result.Why = "A change an agent makes for a person needs nobody else's look.";
+        result.Evidence = "MCP.Approval.AllowSelfApproval is on.";
+        result.Fix = "Turn it off, unless one administrator runs the platform or it is a demo.";
+        result.Screen = "Settings → MCP → Approval";
+        result.Category = "approval";
+
+        return result;
     }
 
     // Per scope with approval, the people who may approve its changes: the administrators, who pass every permission check,
@@ -334,20 +349,17 @@ public class McpReadinessCheck(
 
     protected virtual McpFinding CreateApproverFinding(McpScope scope, string id, string severity, string title, string why, string count, string fix)
     {
-        return new McpFinding
-        {
-            Id = id,
-            Severity = severity,
-            Title = title,
-            Why = why,
-            Evidence = $"People who hold {scope.ApprovalPermission} through a role, and administrators: {count}.",
-            Fix = fix,
-            Screen = "Security → Users",
-            Category = "approval",
-            ObjectType = "scope",
-            ObjectId = scope.Name,
-            ObjectName = GetName(scope),
-        };
+        var result = CreateFinding(id, severity, title);
+        result.Why = why;
+        result.Evidence = $"People who hold {scope.ApprovalPermission} through a role, and administrators: {count}.";
+        result.Fix = fix;
+        result.Screen = "Security → Users";
+        result.Category = "approval";
+        result.ObjectType = "scope";
+        result.ObjectId = scope.Name;
+        result.ObjectName = GetName(scope);
+
+        return result;
     }
 
     // The administrators who may sign in, up to take. A user is locked out only while lockout is enabled for them.
@@ -418,28 +430,40 @@ public class McpReadinessCheck(
                 evidence = $"{string.Join(", ", tools)}.";
             }
 
-            result.Add(new McpFinding
-            {
-                Id = McpReadinessFindingIds.ToolsSwitchedOff,
-                Severity = McpFindingSeverities.Info,
-                Title = title,
-                Why = "Agents do not see them.",
-                Evidence = evidence,
-                Fix = "Switch them on if agents should use them.",
-                Screen = "Configuration → AI agents (MCP) → Agent tools",
-                Category = "tools",
-                ObjectType = "scope",
-                ObjectId = scope.Name,
-                ObjectName = GetName(scope),
-            });
+            var finding = CreateFinding(McpReadinessFindingIds.ToolsSwitchedOff, McpFindingSeverities.Info, title);
+            finding.Why = "Agents do not see them.";
+            finding.Evidence = evidence;
+            finding.Fix = "Switch them on if agents should use them.";
+            finding.Screen = "Configuration → AI agents (MCP) → Agent tools";
+            finding.Category = "tools";
+            finding.ObjectType = "scope";
+            finding.ObjectId = scope.Name;
+            finding.ObjectName = GetName(scope);
+            result.Add(finding);
         }
+
+        return result;
+    }
+
+    // A finding of the check, made by AbstractTypeFactory so that a solution's own McpFinding type takes its place
+    protected virtual McpFinding CreateFinding(string id, string severity, string title)
+    {
+        var result = AbstractTypeFactory<McpFinding>.TryCreateInstance();
+        result.Id = id;
+        result.Severity = severity;
+        result.Title = title;
 
         return result;
     }
 
     protected virtual McpReadinessNotChecked NotChecked(string check, string title, string permission)
     {
-        return new McpReadinessNotChecked { Check = check, Title = title, Permission = permission };
+        var result = AbstractTypeFactory<McpReadinessNotChecked>.TryCreateInstance();
+        result.Check = check;
+        result.Title = title;
+        result.Permission = permission;
+
+        return result;
     }
 
     // As the endpoints are titled (McpOAuthResourceProvider)

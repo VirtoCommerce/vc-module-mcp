@@ -10,7 +10,6 @@ using ModelContextProtocol.Server;
 using Moq;
 using OpenIddict.Server;
 using VirtoCommerce.MCP.Core;
-using VirtoCommerce.MCP.Core.Attributes;
 using VirtoCommerce.MCP.Core.Extensions;
 using VirtoCommerce.MCP.Core.Models;
 using VirtoCommerce.MCP.Core.Services;
@@ -86,6 +85,23 @@ public class McpReadinessCheckTests
         Assert.Equal(("Back office", Endpoint, true), (endpoint.Title, endpoint.Url, endpoint.IsTokenResource));
         Assert.Empty(readiness.Findings);
         Assert.Empty(readiness.NotChecked);
+    }
+
+    // Every scope disabled, or no OAuth resource read: agents have no address to connect to.
+    [Fact]
+    public async Task Check_Should_ReportNoEndpoint_AndNotSayReady_WhenThereIsNoEndpointToHandOut()
+    {
+        // Arrange
+        _context.Endpoints = [];
+
+        // Act
+        var readiness = await CheckAsync();
+
+        // Assert
+        var finding = Assert.Single(readiness.Findings);
+        Assert.Equal((McpReadinessFindingIds.NoEndpoint, McpFindingSeverities.Critical), (finding.Id, finding.Severity));
+        Assert.Empty(readiness.Endpoints);
+        Assert.False(readiness.Ready);
     }
 
     // OpenIddict compares the absolute URIs, in which the host is lower case; the fix gives the whole line to set.
@@ -402,16 +418,5 @@ public class McpReadinessCheckTests
     private static McpSetupRole Role(string id, string state, params McpSetupPlatformRole[] platformRoles)
     {
         return new McpSetupRole { Id = id, Name = id, State = state, PlatformRoles = platformRoles.ToList() };
-    }
-}
-
-// A tool that starts background jobs and names no scope: no scope shows it, so the checks leave it out
-[McpServerToolType]
-public sealed class ScopelessJobTools
-{
-    [McpServerTool(Name = "start_scopeless_job"), McpRequiresBackgroundJobs]
-    public static string StartScopelessJob()
-    {
-        return "started";
     }
 }

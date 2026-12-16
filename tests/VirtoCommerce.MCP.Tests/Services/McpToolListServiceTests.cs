@@ -29,7 +29,7 @@ public class McpToolListServiceTests
         var service = CreateService("search_items");
 
         // Act
-        var tools = await service.GetToolsAsync(McpSetupService.CreateRolePrincipal([FixtureTools.ReadPermission]), _scope);
+        var tools = await service.GetToolsAsync(McpTestUser.WithPermissions("reader", FixtureTools.ReadPermission), _scope);
 
         // Assert
         Assert.Equal(["check_health", "get_store_report"], Names(tools.Listed));
@@ -44,7 +44,7 @@ public class McpToolListServiceTests
         var service = CreateService("delete_item");
 
         // Act
-        var tools = await service.GetToolsAsync(McpSetupService.CreateRolePrincipal([FixtureTools.ReadPermission]), _scope);
+        var tools = await service.GetToolsAsync(McpTestUser.WithPermissions("reader", FixtureTools.ReadPermission), _scope);
 
         // Assert
         Assert.Empty(tools.SwitchedOff);

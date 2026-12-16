@@ -51,7 +51,8 @@ public class McpSetupService(
     public virtual async Task<McpSetup> GetSetupAsync(ClaimsPrincipal user, HttpContext httpContext, CancellationToken cancellationToken = default)
     {
         var registered = GetRegisteredPermissions();
-        var result = new McpSetup { Rights = await GetRightsAsync(user) };
+        var result = AbstractTypeFactory<McpSetup>.TryCreateInstance();
+        result.Rights = await GetRightsAsync(user);
         var platformRoles = result.Rights.CanReadRoles ? await GetPlatformRolesAsync() : null;
         var holderCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var roles = new List<McpSetupRole>();
@@ -71,20 +72,20 @@ public class McpSetupService(
 
         result.AgentClients = applications != null ? await GetAgentClientsAsync(endpoints, applications, cancellationToken) : [];
         result.ToolsWithoutRole = GetToolsWithoutRole(result.Roles);
-        result.Readiness = await readinessCheck.CheckAsync(new McpReadinessContext
-        {
-            Roles = result.Roles,
-            Endpoints = endpoints,
-            PlatformRoles = platformRoles,
-            ApplicationResources = applications?.SelectMany(x => GetResources(x.Descriptor)).ToHashSet(StringComparer.Ordinal),
-        });
+
+        var readinessContext = AbstractTypeFactory<McpReadinessContext>.TryCreateInstance();
+        readinessContext.Roles = result.Roles;
+        readinessContext.Endpoints = endpoints;
+        readinessContext.PlatformRoles = platformRoles;
+        readinessContext.ApplicationResources = applications?.SelectMany(x => GetResources(x.Descriptor)).ToHashSet(StringComparer.Ordinal);
+        result.Readiness = await readinessCheck.CheckAsync(readinessContext);
 
         return result;
     }
 
     // A signed-in user who holds exactly these permissions, granted globally: what a user who holds only the role gets. The
     // platform's permission checks read only the claims, so the user needs no id.
-    public static ClaimsPrincipal CreateRolePrincipal(IEnumerable<string> permissions)
+    public virtual ClaimsPrincipal CreateRolePrincipal(IEnumerable<string> permissions)
     {
         var claims = permissions.Select(x => new Claim(PlatformConstants.Security.Claims.PermissionClaimType, x));
 
@@ -93,18 +94,18 @@ public class McpSetupService(
 
     protected virtual async Task<McpSetupRights> GetRightsAsync(ClaimsPrincipal user)
     {
-        return new McpSetupRights
-        {
-            CanReadRoles = await HasPermissionAsync(user, PlatformPermissions.SecurityQuery),
-            CanCreateRoles = await HasPermissionAsync(user, PlatformPermissions.SecurityRolesCreate),
-            CanUpdateRoles = await HasPermissionAsync(user, PlatformPermissions.SecurityRolesUpdate),
-            CanDeleteRoles = await HasPermissionAsync(user, PlatformPermissions.SecurityRolesDelete),
-            CanReadApplications = await HasPermissionAsync(user, PlatformPermissions.SecurityOAuthApplicationsRead),
-            CanRegisterApplications = await HasPermissionAsync(user, PlatformPermissions.SecurityOAuthApplicationsCreate) &&
-                                      await HasPermissionAsync(user, PlatformPermissions.SecurityOAuthApplicationsUpdate),
-            CanUpdateApplications = await HasPermissionAsync(user, PlatformPermissions.SecurityOAuthApplicationsUpdate),
-            CanDeleteApplications = await HasPermissionAsync(user, PlatformPermissions.SecurityOAuthApplicationsDelete),
-        };
+        var result = AbstractTypeFactory<McpSetupRights>.TryCreateInstance();
+        result.CanReadRoles = await HasPermissionAsync(user, PlatformPermissions.SecurityQuery);
+        result.CanCreateRoles = await HasPermissionAsync(user, PlatformPermissions.SecurityRolesCreate);
+        result.CanUpdateRoles = await HasPermissionAsync(user, PlatformPermissions.SecurityRolesUpdate);
+        result.CanDeleteRoles = await HasPermissionAsync(user, PlatformPermissions.SecurityRolesDelete);
+        result.CanReadApplications = await HasPermissionAsync(user, PlatformPermissions.SecurityOAuthApplicationsRead);
+        result.CanRegisterApplications = await HasPermissionAsync(user, PlatformPermissions.SecurityOAuthApplicationsCreate) &&
+                                         await HasPermissionAsync(user, PlatformPermissions.SecurityOAuthApplicationsUpdate);
+        result.CanUpdateApplications = await HasPermissionAsync(user, PlatformPermissions.SecurityOAuthApplicationsUpdate);
+        result.CanDeleteApplications = await HasPermissionAsync(user, PlatformPermissions.SecurityOAuthApplicationsDelete);
+
+        return result;
     }
 
     protected virtual async Task<bool> HasPermissionAsync(ClaimsPrincipal user, string permission)
@@ -116,15 +117,13 @@ public class McpSetupService(
         IList<Role> platformRoles, IDictionary<string, int> holderCounts)
     {
         var known = role.GetPermissionNames().Where(registered.ContainsKey).ToList();
-        var result = new McpSetupRole
-        {
-            Id = role.Role.Id,
-            Name = role.Role.Name,
-            Description = role.Role.Description,
-            ModuleId = role.Role.ModuleId,
-            ScopeName = role.Role.ScopeName,
-            Permissions = role.Permissions.Select(x => GetPermission(x, registered)).ToList(),
-        };
+        var result = AbstractTypeFactory<McpSetupRole>.TryCreateInstance();
+        result.Id = role.Role.Id;
+        result.Name = role.Role.Name;
+        result.Description = role.Role.Description;
+        result.ModuleId = role.Role.ModuleId;
+        result.ScopeName = role.Role.ScopeName;
+        result.Permissions = role.Permissions.Select(x => GetPermission(x, registered)).ToList();
 
         var scope = scopeRegistry.GetScope(role.Role.ScopeName);
         if (scope != null)
@@ -169,14 +168,14 @@ public class McpSetupService(
     {
         registered.TryGetValue(permission.Name, out var registeredPermission);
 
-        return new McpSetupRolePermission
-        {
-            Name = permission.Name,
-            ModuleId = permission.ModuleId,
-            Reason = permission.Reason,
-            IsKnown = registeredPermission != null,
-            CanBeLimited = registeredPermission?.AvailableScopes.Count > 0,
-        };
+        var result = AbstractTypeFactory<McpSetupRolePermission>.TryCreateInstance();
+        result.Name = permission.Name;
+        result.ModuleId = permission.ModuleId;
+        result.Reason = permission.Reason;
+        result.IsKnown = registeredPermission != null;
+        result.CanBeLimited = registeredPermission?.AvailableScopes.Count > 0;
+
+        return result;
     }
 
     // A role covers the declared one when it holds every permission of it the platform knows, limited or not. A role that
@@ -200,16 +199,16 @@ public class McpSetupService(
             return null;
         }
 
-        return new McpSetupPlatformRole
-        {
-            Id = platformRole.Id,
-            Name = platformRole.Name,
-            Covers = covers,
-            OtherPermissionCount = held.Keys.Count(x => !known.Contains(x, StringComparer.OrdinalIgnoreCase)),
-            LimitedPermissions = known.Where(x => held.TryGetValue(x, out var permission) && !permission.AssignedScopes.IsNullOrEmpty()).ToList(),
-            MissingPermissions = missing,
-            UpdatePayload = covers ? null : AddPermissions(platformRole, missing),
-        };
+        var result = AbstractTypeFactory<McpSetupPlatformRole>.TryCreateInstance();
+        result.Id = platformRole.Id;
+        result.Name = platformRole.Name;
+        result.Covers = covers;
+        result.OtherPermissionCount = held.Keys.Count(x => !known.Contains(x, StringComparer.OrdinalIgnoreCase));
+        result.LimitedPermissions = known.Where(x => held.TryGetValue(x, out var permission) && !permission.AssignedScopes.IsNullOrEmpty()).ToList();
+        result.MissingPermissions = missing;
+        result.UpdatePayload = covers ? null : AddPermissions(platformRole, missing);
+
+        return result;
     }
 
     // A new id: the platform's PUT of a role without an id takes the role of the same name and replaces its permissions, while
@@ -326,8 +325,17 @@ public class McpSetupService(
 
         return resources
             .Where(x => x.Kind == McpOAuthResourceProvider.ResourceKind)
-            .Select(x => new McpSetupEndpoint { Title = x.Title, Url = x.Uri })
+            .Select(GetEndpoint)
             .ToList();
+    }
+
+    protected virtual McpSetupEndpoint GetEndpoint(OAuthResource resource)
+    {
+        var result = AbstractTypeFactory<McpSetupEndpoint>.TryCreateInstance();
+        result.Title = resource.Title;
+        result.Url = resource.Uri;
+
+        return result;
     }
 
     // The last registration of a kind of agent wins, so a solution replaces a preset by registering one with its id.
@@ -369,13 +377,11 @@ public class McpSetupService(
         var ofKind = applications.Where(x => x.Descriptor.RedirectUris.Any(redirectUris.Contains)).ToList();
         var registered = ofKind.Where(x => x.Descriptor.Permissions.Contains(resource)).ToList();
 
-        var result = new McpSetupAgentClient
-        {
-            PresetId = preset.Id,
-            Title = preset.Title,
-            RedirectUris = preset.RedirectUris.ToList(),
-            Endpoint = endpoint,
-        };
+        var result = AbstractTypeFactory<McpSetupAgentClient>.TryCreateInstance();
+        result.PresetId = preset.Id;
+        result.Title = preset.Title;
+        result.RedirectUris = preset.RedirectUris.ToList();
+        result.Endpoint = endpoint;
 
         if (registered.Count > 0)
         {
@@ -406,13 +412,18 @@ public class McpSetupService(
     {
         return descriptors
             .OrderBy(x => x.ClientId, StringComparer.Ordinal)
-            .Select(x => new McpSetupAgentApplication
-            {
-                ClientId = x.ClientId,
-                DisplayName = x.DisplayName,
-                Resources = GetResources(x).Order(StringComparer.Ordinal).ToList(),
-            })
+            .Select(GetApplication)
             .ToList();
+    }
+
+    protected virtual McpSetupAgentApplication GetApplication(OpenIddictApplicationDescriptor descriptor)
+    {
+        var result = AbstractTypeFactory<McpSetupAgentApplication>.TryCreateInstance();
+        result.ClientId = descriptor.ClientId;
+        result.DisplayName = descriptor.DisplayName;
+        result.Resources = GetResources(descriptor).Order(StringComparer.Ordinal).ToList();
+
+        return result;
     }
 
     // The addresses an application may get tokens for: its resource permissions.
@@ -493,14 +504,18 @@ public class McpSetupService(
 
             if (tools.Count > 0)
             {
-                result.Add(new McpSetupScopeTools { ScopeName = scope.Name, Tools = tools });
+                var scopeTools = AbstractTypeFactory<McpSetupScopeTools>.TryCreateInstance();
+                scopeTools.ScopeName = scope.Name;
+                scopeTools.Tools = tools;
+                result.Add(scopeTools);
             }
         }
 
         return result;
     }
 
-    protected static bool NeedsPermission(McpServerTool tool)
+    // A tool that needs a permission: [McpPermission], or [Authorize] with a policy.
+    protected virtual bool NeedsPermission(McpServerTool tool)
     {
         return tool.Metadata.Any(x => x is McpPermissionAttribute || (x is IAuthorizeData authorizeData && !string.IsNullOrEmpty(authorizeData.Policy)));
     }
