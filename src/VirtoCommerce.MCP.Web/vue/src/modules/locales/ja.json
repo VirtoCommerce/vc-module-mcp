@@ -11,6 +11,27 @@
     },
     "SETUP": {
       "TITLE": "エージェントのセットアップ",
+      "READINESS": {
+        "TITLE": "準備状況",
+        "READY": "エージェントを利用できます",
+        "TO_FIX_ONE": "エージェントの利用前に修正が必要な項目が 1 件あります",
+        "TO_FIX": "エージェントの利用前に修正が必要な項目が {count} 件あります",
+        "TO_LOOK_AT_ONE": "確認をおすすめする項目が 1 件あります",
+        "TO_LOOK_AT": "確認をおすすめする項目が {count} 件あります",
+        "ENDPOINTS": "配布するエンドポイント",
+        "IN_RESOURCES": "Authorization:Resources にあり",
+        "NOT_IN_RESOURCES": "Authorization:Resources にありません",
+        "FINDINGS": "チェック結果",
+        "SEVERITIES": {
+          "CRITICAL": "重大",
+          "WARNING": "警告",
+          "INFO": "情報"
+        },
+        "FIX": "対処：",
+        "WHERE": "場所：",
+        "NOTHING_MISSING": "不足はありません。",
+        "NOT_CHECKED": "{check}：未確認（{permission} が必要です）"
+      },
       "ROLES": "ロール",
       "ROLE": "ロール",
       "MODULE": "モジュール",

@@ -31,7 +31,7 @@ public sealed class McpSetupControllerTests : IAsyncLifetime
 {
     private const string Path = "/api/mcp/setup";
 
-    private readonly Mock<McpSetupService> _setupService = new(null, null, null, null, null, null, null, null, null, null, null, null);
+    private readonly Mock<McpSetupService> _setupService = new(null, null, null, null, null, null, null, null, null, null, null, null, null);
     private IHost _host;
     private HttpClient _client;
 

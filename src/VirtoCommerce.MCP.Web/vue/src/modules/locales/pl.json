@@ -11,6 +11,27 @@
     },
     "SETUP": {
       "TITLE": "Konfiguracja agentów",
+      "READINESS": {
+        "TITLE": "Gotowość",
+        "READY": "Gotowe dla agentów",
+        "TO_FIX_ONE": "1 rzecz do poprawienia, zanim agenci będą mogli pracować",
+        "TO_FIX": "{count} rzeczy do poprawienia, zanim agenci będą mogli pracować",
+        "TO_LOOK_AT_ONE": "1 rzecz do sprawdzenia",
+        "TO_LOOK_AT": "{count} rzeczy do sprawdzenia",
+        "ENDPOINTS": "Punkty końcowe do przekazania",
+        "IN_RESOURCES": "W Authorization:Resources",
+        "NOT_IN_RESOURCES": "Brak w Authorization:Resources",
+        "FINDINGS": "Wyniki sprawdzenia",
+        "SEVERITIES": {
+          "CRITICAL": "Krytyczne",
+          "WARNING": "Ostrzeżenie",
+          "INFO": "Informacja"
+        },
+        "FIX": "Rozwiązanie:",
+        "WHERE": "Gdzie:",
+        "NOTHING_MISSING": "Niczego nie brakuje.",
+        "NOT_CHECKED": "{check} — nie sprawdzono: wymaga {permission}"
+      },
       "ROLES": "Role",
       "ROLE": "Rola",
       "MODULE": "Moduł",

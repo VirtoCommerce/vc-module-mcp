@@ -11,6 +11,27 @@
     },
     "SETUP": {
       "TITLE": "הגדרת סוכנים",
+      "READINESS": {
+        "TITLE": "מוכנות",
+        "READY": "מוכן לסוכנים",
+        "TO_FIX_ONE": "דבר אחד לתקן לפני שהסוכנים יוכלו לעבוד",
+        "TO_FIX": "{count} דברים לתקן לפני שהסוכנים יוכלו לעבוד",
+        "TO_LOOK_AT_ONE": "דבר אחד שכדאי לבדוק",
+        "TO_LOOK_AT": "{count} דברים שכדאי לבדוק",
+        "ENDPOINTS": "נקודות קצה לשיתוף",
+        "IN_RESOURCES": "מופיע ב-Authorization:Resources",
+        "NOT_IN_RESOURCES": "חסר ב-Authorization:Resources",
+        "FINDINGS": "ממצאי הבדיקה",
+        "SEVERITIES": {
+          "CRITICAL": "קריטי",
+          "WARNING": "אזהרה",
+          "INFO": "מידע"
+        },
+        "FIX": "תיקון:",
+        "WHERE": "היכן:",
+        "NOTHING_MISSING": "שום דבר לא חסר.",
+        "NOT_CHECKED": "{check} — לא נבדק: נדרשת ההרשאה {permission}"
+      },
       "ROLES": "תפקידים",
       "ROLE": "תפקיד",
       "MODULE": "מודול",

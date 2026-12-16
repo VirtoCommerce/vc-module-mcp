@@ -11,6 +11,27 @@
     },
     "SETUP": {
       "TITLE": "Настройка агентов",
+      "READINESS": {
+        "TITLE": "Готовность",
+        "READY": "Готово к работе агентов",
+        "TO_FIX_ONE": "1 пункт нужно исправить до начала работы агентов",
+        "TO_FIX": "Пунктов, которые нужно исправить до начала работы агентов: {count}",
+        "TO_LOOK_AT_ONE": "1 пункт стоит проверить",
+        "TO_LOOK_AT": "Пунктов, которые стоит проверить: {count}",
+        "ENDPOINTS": "Конечные точки для подключения",
+        "IN_RESOURCES": "В Authorization:Resources",
+        "NOT_IN_RESOURCES": "Нет в Authorization:Resources",
+        "FINDINGS": "Результаты проверки",
+        "SEVERITIES": {
+          "CRITICAL": "Критично",
+          "WARNING": "Предупреждение",
+          "INFO": "Информация"
+        },
+        "FIX": "Как исправить:",
+        "WHERE": "Где:",
+        "NOTHING_MISSING": "Всё на месте.",
+        "NOT_CHECKED": "{check} — не проверено: нужно разрешение {permission}"
+      },
       "ROLES": "Роли",
       "ROLE": "Роль",
       "MODULE": "Модуль",

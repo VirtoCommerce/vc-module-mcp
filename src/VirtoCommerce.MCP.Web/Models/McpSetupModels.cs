@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using OpenIddict.Abstractions;
+using VirtoCommerce.MCP.Core.Models;
 using VirtoCommerce.Platform.Core.Security;
 
 namespace VirtoCommerce.MCP.Web.Models;
@@ -18,6 +19,69 @@ public class McpSetup
     public IList<McpSetupAgentClient> AgentClients { get; set; } = [];
 
     public IList<McpSetupScopeTools> ToolsWithoutRole { get; set; } = [];
+
+    // Whether the platform is ready for agents
+    public McpReadiness Readiness { get; set; }
+}
+
+// Whether the platform is ready for agents: the endpoints to hand out, what is still missing, and the checks left out for a
+// user who may not read their data in Security.
+public class McpReadiness
+{
+    // No critical finding among the checks made
+    public bool Ready { get; set; }
+
+    public IList<McpReadinessEndpoint> Endpoints { get; set; } = [];
+
+    // Critical first
+    public IList<McpFinding> Findings { get; set; } = [];
+
+    public IList<McpReadinessNotChecked> NotChecked { get; set; } = [];
+}
+
+public class McpReadinessEndpoint
+{
+    public string Title { get; set; }
+
+    // The address to hand out
+    public string Url { get; set; }
+
+    // Whether Authorization:Resources lists it, so that the platform issues tokens for it
+    public bool IsTokenResource { get; set; }
+}
+
+// The ids of the readiness check's findings (McpFinding.Id)
+public static class McpReadinessFindingIds
+{
+    public const string EndpointNotTokenResource = "endpoint-not-token-resource";
+    public const string NoPublicOrigin = "no-public-origin";
+    public const string BackgroundJobsMissing = "background-jobs-missing";
+    public const string RoleMissing = "role-missing";
+    public const string RoleIncomplete = "role-incomplete";
+    public const string RoleNotHeld = "role-not-held";
+    public const string NoOAuthApplication = "no-oauth-application";
+    public const string NoApprover = "no-approver";
+    public const string OneApprover = "one-approver";
+    public const string SelfApprovalOn = "self-approval-on";
+    public const string ToolsSwitchedOff = "tools-switched-off";
+}
+
+// A check the user may not see, with the permission it needs
+public class McpReadinessNotChecked
+{
+    // McpReadinessChecks: roles, approvers or oauth-applications
+    public string Check { get; set; }
+
+    public string Title { get; set; }
+
+    public string Permission { get; set; }
+}
+
+public static class McpReadinessChecks
+{
+    public const string Roles = "roles";
+    public const string Approvers = "approvers";
+    public const string OAuthApplications = "oauth-applications";
 }
 
 // What the user may do with the platform's own endpoints, as Security grants it.

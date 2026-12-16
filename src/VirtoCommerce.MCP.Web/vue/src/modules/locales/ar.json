@@ -11,6 +11,27 @@
     },
     "SETUP": {
       "TITLE": "إعداد الوكلاء",
+      "READINESS": {
+        "TITLE": "الجاهزية",
+        "READY": "جاهز للوكلاء",
+        "TO_FIX_ONE": "أمر واحد يجب إصلاحه قبل أن يتمكن الوكلاء من العمل",
+        "TO_FIX": "أمور يجب إصلاحها قبل أن يتمكن الوكلاء من العمل: {count}",
+        "TO_LOOK_AT_ONE": "أمر واحد يستحق المراجعة",
+        "TO_LOOK_AT": "أمور تستحق المراجعة: {count}",
+        "ENDPOINTS": "نقاط النهاية للمشاركة",
+        "IN_RESOURCES": "مدرج في Authorization:Resources",
+        "NOT_IN_RESOURCES": "غير مدرج في Authorization:Resources",
+        "FINDINGS": "نتائج الفحص",
+        "SEVERITIES": {
+          "CRITICAL": "حرج",
+          "WARNING": "تحذير",
+          "INFO": "معلومات"
+        },
+        "FIX": "الحل:",
+        "WHERE": "المكان:",
+        "NOTHING_MISSING": "لا شيء مفقود.",
+        "NOT_CHECKED": "{check} — لم يُفحص: يتطلب {permission}"
+      },
       "ROLES": "الأدوار",
       "ROLE": "الدور",
       "MODULE": "الوحدة",

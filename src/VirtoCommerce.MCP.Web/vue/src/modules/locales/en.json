@@ -11,6 +11,27 @@
     },
     "SETUP": {
       "TITLE": "Agent setup",
+      "READINESS": {
+        "TITLE": "Readiness",
+        "READY": "Ready for agents",
+        "TO_FIX_ONE": "1 thing to fix before agents can work",
+        "TO_FIX": "{count} things to fix before agents can work",
+        "TO_LOOK_AT_ONE": "1 thing to look at",
+        "TO_LOOK_AT": "{count} things to look at",
+        "ENDPOINTS": "Endpoints to hand out",
+        "IN_RESOURCES": "In Authorization:Resources",
+        "NOT_IN_RESOURCES": "Missing from Authorization:Resources",
+        "FINDINGS": "What the check found",
+        "SEVERITIES": {
+          "CRITICAL": "Critical",
+          "WARNING": "Warning",
+          "INFO": "Info"
+        },
+        "FIX": "Fix:",
+        "WHERE": "Where:",
+        "NOTHING_MISSING": "Nothing is missing.",
+        "NOT_CHECKED": "{check} — not checked: needs {permission}"
+      },
       "ROLES": "Roles",
       "ROLE": "Role",
       "MODULE": "Module",

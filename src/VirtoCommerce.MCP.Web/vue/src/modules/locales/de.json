@@ -11,6 +11,27 @@
     },
     "SETUP": {
       "TITLE": "Agent-Einrichtung",
+      "READINESS": {
+        "TITLE": "Einsatzbereitschaft",
+        "READY": "Bereit für Agenten",
+        "TO_FIX_ONE": "1 Punkt ist zu beheben, bevor Agenten arbeiten können",
+        "TO_FIX": "{count} Punkte sind zu beheben, bevor Agenten arbeiten können",
+        "TO_LOOK_AT_ONE": "1 Punkt zum Prüfen",
+        "TO_LOOK_AT": "{count} Punkte zum Prüfen",
+        "ENDPOINTS": "Endpunkte zum Weitergeben",
+        "IN_RESOURCES": "In Authorization:Resources",
+        "NOT_IN_RESOURCES": "Fehlt in Authorization:Resources",
+        "FINDINGS": "Ergebnis der Prüfung",
+        "SEVERITIES": {
+          "CRITICAL": "Kritisch",
+          "WARNING": "Warnung",
+          "INFO": "Info"
+        },
+        "FIX": "Abhilfe:",
+        "WHERE": "Wo:",
+        "NOTHING_MISSING": "Nichts fehlt.",
+        "NOT_CHECKED": "{check} — nicht geprüft: erfordert {permission}"
+      },
       "ROLES": "Rollen",
       "ROLE": "Rolle",
       "MODULE": "Modul",

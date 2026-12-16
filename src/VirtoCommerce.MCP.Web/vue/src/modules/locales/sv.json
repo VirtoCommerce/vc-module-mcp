@@ -11,6 +11,27 @@
     },
     "SETUP": {
       "TITLE": "Agentkonfiguration",
+      "READINESS": {
+        "TITLE": "Beredskap",
+        "READY": "Redo för agenter",
+        "TO_FIX_ONE": "1 sak att åtgärda innan agenter kan arbeta",
+        "TO_FIX": "{count} saker att åtgärda innan agenter kan arbeta",
+        "TO_LOOK_AT_ONE": "1 sak att titta på",
+        "TO_LOOK_AT": "{count} saker att titta på",
+        "ENDPOINTS": "Slutpunkter att dela ut",
+        "IN_RESOURCES": "I Authorization:Resources",
+        "NOT_IN_RESOURCES": "Saknas i Authorization:Resources",
+        "FINDINGS": "Vad kontrollen hittade",
+        "SEVERITIES": {
+          "CRITICAL": "Kritisk",
+          "WARNING": "Varning",
+          "INFO": "Info"
+        },
+        "FIX": "Åtgärd:",
+        "WHERE": "Var:",
+        "NOTHING_MISSING": "Inget saknas.",
+        "NOT_CHECKED": "{check} — inte kontrollerat: kräver {permission}"
+      },
       "ROLES": "Roller",
       "ROLE": "Roll",
       "MODULE": "Modul",

@@ -40,7 +40,8 @@ public class McpSetupService(
     IUserSearchService userSearchService,
     IOpenIddictApplicationManager applicationManager,
     IEnumerable<IOAuthResourceProvider> resourceProviders,
-    IEnumerable<McpAgentClientPreset> presets)
+    IEnumerable<McpAgentClientPreset> presets,
+    McpReadinessCheck readinessCheck)
 {
     private const int RolePageSize = 100;
     private const string RolePrincipalAuthenticationType = "McpRole";
@@ -63,8 +64,19 @@ public class McpSetupService(
             .OrderBy(x => x.State == McpSetupRoleStates.Missing)
             .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        result.AgentClients = result.Rights.CanReadApplications ? await GetAgentClientsAsync(httpContext, cancellationToken) : [];
+        var endpoints = await GetEndpointsAsync(httpContext, cancellationToken);
+        var applications = result.Rights.CanReadApplications ? await GetAgentApplicationsAsync(cancellationToken) : null;
+
+        result.AgentClients = applications != null ? await GetAgentClientsAsync(endpoints, applications, cancellationToken) : [];
         result.ToolsWithoutRole = GetToolsWithoutRole(result.Roles);
+        result.Readiness = await readinessCheck.CheckAsync(new McpReadinessContext
+        {
+            Rights = result.Rights,
+            Roles = result.Roles,
+            Endpoints = endpoints,
+            PlatformRoles = platformRoles,
+            ApplicationResources = applications != null ? await GetResourcesAsync(applications, cancellationToken) : null,
+        });
 
         return result;
     }
@@ -218,20 +230,27 @@ public class McpSetupService(
         return result;
     }
 
+    // The holders who may sign in: all but the locked-out ones. The platform's OnlyUnlocked also leaves out the users whose
+    // lockout is disabled, who sign in all the same.
     protected virtual async Task<int> CountHoldersAsync(string roleName, IDictionary<string, int> holderCounts)
     {
         if (!holderCounts.TryGetValue(roleName, out var count))
         {
-            var criteria = AbstractTypeFactory<UserSearchCriteria>.TryCreateInstance();
-            criteria.Roles = [roleName];
-            criteria.OnlyUnlocked = true;
-            criteria.Take = 0;
-
-            count = (await userSearchService.SearchUsersAsync(criteria)).TotalCount;
+            count = await CountUsersAsync(roleName, onlyLocked: false) - await CountUsersAsync(roleName, onlyLocked: true);
             holderCounts[roleName] = count;
         }
 
         return count;
+    }
+
+    protected virtual async Task<int> CountUsersAsync(string roleName, bool onlyLocked)
+    {
+        var criteria = AbstractTypeFactory<UserSearchCriteria>.TryCreateInstance();
+        criteria.Roles = [roleName];
+        criteria.OnlyLocked = onlyLocked;
+        criteria.Take = 0;
+
+        return (await userSearchService.SearchUsersAsync(criteria)).TotalCount;
     }
 
     // Every role of the platform with its permissions: the search returns none, so each role is read by its id.
@@ -275,21 +294,16 @@ public class McpSetupService(
     }
 
     // Per endpoint and kind of agent, by agent and then by endpoint, so the rows of an agent stay together.
-    protected virtual async Task<IList<McpSetupAgentClient>> GetAgentClientsAsync(HttpContext httpContext, CancellationToken cancellationToken)
+    protected virtual async Task<IList<McpSetupAgentClient>> GetAgentClientsAsync(IList<McpSetupEndpoint> endpoints, IList<object> applications,
+        CancellationToken cancellationToken)
     {
         var result = new List<McpSetupAgentClient>();
-        var endpoints = await GetEndpointsAsync(httpContext, cancellationToken);
 
-        if (endpoints.Count > 0)
+        foreach (var endpoint in endpoints)
         {
-            var applications = await GetAgentApplicationsAsync(cancellationToken);
-
-            foreach (var endpoint in endpoints)
+            foreach (var preset in GetPresets())
             {
-                foreach (var preset in GetPresets())
-                {
-                    result.Add(await GetAgentClientAsync(endpoint, preset, applications, cancellationToken));
-                }
+                result.Add(await GetAgentClientAsync(endpoint, preset, applications, cancellationToken));
             }
         }
 
@@ -339,6 +353,22 @@ public class McpSetupService(
             {
                 result.Add(application);
             }
+        }
+
+        return result;
+    }
+
+    // The addresses the applications may get tokens for: their resource permissions.
+    protected virtual async Task<ISet<string>> GetResourcesAsync(IList<object> applications, CancellationToken cancellationToken)
+    {
+        const string resourcePrefix = OpenIddictConstants.Permissions.Prefixes.Resource;
+        var result = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var application in applications)
+        {
+            result.UnionWith((await applicationManager.GetPermissionsAsync(application, cancellationToken))
+                .Where(x => x.StartsWith(resourcePrefix, StringComparison.Ordinal))
+                .Select(x => x[resourcePrefix.Length..]));
         }
 
         return result;

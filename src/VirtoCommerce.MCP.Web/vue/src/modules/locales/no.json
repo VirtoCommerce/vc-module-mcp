@@ -11,6 +11,27 @@
     },
     "SETUP": {
       "TITLE": "Agentoppsett",
+      "READINESS": {
+        "TITLE": "Klarstatus",
+        "READY": "Klar for agenter",
+        "TO_FIX_ONE": "1 ting må rettes før agenter kan arbeide",
+        "TO_FIX": "{count} ting må rettes før agenter kan arbeide",
+        "TO_LOOK_AT_ONE": "1 ting å se på",
+        "TO_LOOK_AT": "{count} ting å se på",
+        "ENDPOINTS": "Endepunkter å dele ut",
+        "IN_RESOURCES": "I Authorization:Resources",
+        "NOT_IN_RESOURCES": "Mangler i Authorization:Resources",
+        "FINDINGS": "Hva kontrollen fant",
+        "SEVERITIES": {
+          "CRITICAL": "Kritisk",
+          "WARNING": "Advarsel",
+          "INFO": "Info"
+        },
+        "FIX": "Løsning:",
+        "WHERE": "Hvor:",
+        "NOTHING_MISSING": "Ingenting mangler.",
+        "NOT_CHECKED": "{check} — ikke kontrollert: krever {permission}"
+      },
       "ROLES": "Roller",
       "ROLE": "Rolle",
       "MODULE": "Modul",

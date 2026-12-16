@@ -9,10 +9,13 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using ModelContextProtocol.Server;
 using Moq;
 using OpenIddict.Abstractions;
+using OpenIddict.Server;
 using VirtoCommerce.MCP.Core;
 using VirtoCommerce.MCP.Core.Extensions;
 using VirtoCommerce.MCP.Core.Models;
@@ -71,6 +74,7 @@ public class McpSetupServiceTests
     ];
     private readonly List<Role> _platformRoles = [];
     private readonly Dictionary<string, int> _holders = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, int> _lockedHolders = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(string Id, OpenIddictApplicationDescriptor Descriptor, bool SelfRegistered)> _applications = [];
     private readonly List<McpAgentClientPreset> _presets =
     [
@@ -100,6 +104,8 @@ public class McpSetupServiceTests
         _applicationManager.Setup(x => x.PopulateAsync(It.IsAny<OpenIddictApplicationDescriptor>(), It.IsAny<object>(), It.IsAny<CancellationToken>()))
             .Callback((OpenIddictApplicationDescriptor descriptor, object id, CancellationToken _) => Copy(_applications.Single(x => x.Id == (string)id).Descriptor, descriptor))
             .Returns(ValueTask.CompletedTask);
+        _applicationManager.Setup(x => x.GetPermissionsAsync(It.IsAny<object>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((object id, CancellationToken _) => _applications.Single(x => x.Id == (string)id).Descriptor.Permissions.ToImmutableArray());
     }
 
     [Fact]
@@ -401,6 +407,42 @@ public class McpSetupServiceTests
         Assert.Equal(["delete_item", "generate_codes", "pause_item"], scope.Tools);
     }
 
+    // The holders who may sign in: the locked-out ones are left out, and a user whose lockout is disabled counts.
+    [Fact]
+    public async Task GetSetup_Should_CountTheHoldersWhoMaySignIn()
+    {
+        // Arrange
+        _platformRoles.Add(PlatformRole("role-1", "Everything about items", AccessPermission, FixtureTools.ReadPermission, FixtureTools.UpdatePermission));
+        _holders["Everything about items"] = 3;
+        _lockedHolders["Everything about items"] = 1;
+
+        // Act
+        var role = (await GetSetupAsync()).Roles.Single();
+
+        // Assert
+        Assert.Equal(2, role.PlatformRoles.Single().HolderCount);
+    }
+
+    // The readiness check gets what the setup read: the endpoints, the roles, and the addresses the agents' applications serve.
+    [Fact]
+    public async Task GetSetup_Should_CheckReadiness_WithWhatItRead()
+    {
+        // Arrange
+        var withoutApplication = await GetSetupAsync();
+        AddApplication("app-1", "claude-client", ClaudeCodeRedirect, Endpoint);
+
+        // Act
+        var readiness = (await GetSetupAsync()).Readiness;
+
+        // Assert
+        Assert.Equal(("Back office", Endpoint), (readiness.Endpoints.Single().Title, readiness.Endpoints.Single().Url));
+        Assert.Contains(withoutApplication.Readiness.Findings, x => x.Id == McpReadinessFindingIds.NoOAuthApplication);
+        Assert.Equal([McpReadinessFindingIds.EndpointNotTokenResource, McpReadinessFindingIds.RoleMissing, McpReadinessFindingIds.SelfApprovalOn],
+            readiness.Findings.Select(x => x.Id));
+        Assert.Equal(RoleId, readiness.Findings[1].ObjectId);
+        Assert.Empty(readiness.NotChecked);
+    }
+
     private Task<McpSetup> GetSetupAsync(ClaimsPrincipal user = null)
     {
         return CreateService().GetSetupAsync(user ?? McpTestUser.WithPermissions("security-admin", _rights), httpContext: null, TestContext.Current.CancellationToken);
@@ -442,15 +484,30 @@ public class McpSetupServiceTests
             new IdentityErrorDescriber(), Mock.Of<ILogger<RoleManager<Role>>>());
         roleManager.Setup(x => x.FindByIdAsync(It.IsAny<string>())).ReturnsAsync((string id) => _platformRoles.SingleOrDefault(x => x.Id == id));
 
+        // The holders of a role, and with OnlyLocked the locked-out ones among them; OnlyUnlocked is not what the setup asks
         var userSearch = new Mock<IUserSearchService>();
         userSearch.Setup(x => x.SearchUsersAsync(It.IsAny<UserSearchCriteria>()))
-            .ReturnsAsync((UserSearchCriteria criteria) => new UserSearchResult { TotalCount = criteria.OnlyUnlocked ? _holders.GetValueOrDefault(criteria.Roles.Single()) : -1 });
+            .ReturnsAsync((UserSearchCriteria criteria) => new UserSearchResult
+            {
+                TotalCount = criteria.OnlyUnlocked ? -1
+                    : criteria.OnlyLocked ? _lockedHolders.GetValueOrDefault(criteria.Roles.Single())
+                    : _holders.GetValueOrDefault(criteria.Roles.Single()),
+            });
+
+        // Everything the readiness check reads besides the setup is in place, and people approve their own changes
+        var environment = new Mock<IHostEnvironment>();
+        environment.Setup(x => x.EnvironmentName).Returns(Environments.Development);
+        var approvalService = new Mock<IMcpApprovalService>();
+        approvalService.Setup(x => x.IsSelfApprovalAllowedAsync()).ReturnsAsync(true);
+        var readinessCheck = new McpReadinessCheck(Options.Create(new OpenIddictServerOptions()), environment.Object, provider, scopeRegistry.Object,
+            toolCatalog, availability.Object, approvalService.Object, userSearch.Object,
+            new Mock<UserManager<ApplicationUser>>(Mock.Of<IUserStore<ApplicationUser>>(), null, null, null, null, null, null, null, null).Object);
 
         var resources = new Mock<IOAuthResourceProvider>();
         resources.Setup(x => x.GetResourcesAsync(It.IsAny<OAuthResourceContext>(), It.IsAny<CancellationToken>())).ReturnsAsync(() => _resources.ToList());
 
         return new McpSetupService(authorizationService, roleAssembler, registrar.Object, scopeRegistry.Object, toolCatalog, toolList, _roleSearch.Object,
-            roleManager.Object, userSearch.Object, _applicationManager.Object, [resources.Object], _presets);
+            roleManager.Object, userSearch.Object, _applicationManager.Object, [resources.Object], _presets, readinessCheck);
     }
 
     private void AddApplication(string id, string clientId, string redirectUri, string endpoint, string secret = null, bool selfRegistered = false,

@@ -11,6 +11,27 @@
     },
     "SETUP": {
       "TITLE": "Configuração de agentes",
+      "READINESS": {
+        "TITLE": "Prontidão",
+        "READY": "Pronto para os agentes",
+        "TO_FIX_ONE": "1 item a corrigir antes que os agentes possam trabalhar",
+        "TO_FIX": "{count} itens a corrigir antes que os agentes possam trabalhar",
+        "TO_LOOK_AT_ONE": "1 item a verificar",
+        "TO_LOOK_AT": "{count} itens a verificar",
+        "ENDPOINTS": "Endpoints para compartilhar",
+        "IN_RESOURCES": "Em Authorization:Resources",
+        "NOT_IN_RESOURCES": "Ausente em Authorization:Resources",
+        "FINDINGS": "O que a verificação encontrou",
+        "SEVERITIES": {
+          "CRITICAL": "Crítico",
+          "WARNING": "Aviso",
+          "INFO": "Info"
+        },
+        "FIX": "Correção:",
+        "WHERE": "Onde:",
+        "NOTHING_MISSING": "Nada está faltando.",
+        "NOT_CHECKED": "{check} — não verificado: requer {permission}"
+      },
       "ROLES": "Funções",
       "ROLE": "Função",
       "MODULE": "Módulo",

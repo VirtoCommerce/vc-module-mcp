@@ -10,7 +10,136 @@
         v-if="agentSetup"
         class="mcp-setup"
       >
-        <VcCard :header="$t('MCP.SETUP.ROLES')">
+        <!-- whether agents can work: part of the page's answer, so every change made below updates it -->
+        <!-- each section folds by its header, as cards do on other Admin Shell pages: Readiness starts open, the others folded -->
+        <VcCard
+          :header="$t('MCP.SETUP.READINESS.TITLE')"
+          is-collapsable
+        >
+          <!-- the verdict, in the header so that it shows also when the card is folded: a critical finding stops agents
+               from working, the others are left to look at -->
+          <template #actions>
+            <div class="mcp-setup__verdict">
+              <VcStatus
+                :variant="agentSetup.readiness.ready ? 'success' : 'danger'"
+                extend
+              >
+                {{ verdict }}
+              </VcStatus>
+              <span
+                v-if="toLookAt"
+                class="mcp-setup__muted"
+              >
+                {{ toLookAt }}
+              </span>
+            </div>
+          </template>
+          <div class="mcp-setup__card">
+            <div
+              v-if="agentSetup.readiness.endpoints.length"
+              class="mcp-setup__group"
+            >
+              <VcLabel>{{ $t("MCP.SETUP.READINESS.ENDPOINTS") }}</VcLabel>
+              <div class="mcp-setup__endpoints">
+                <div
+                  v-for="endpoint in agentSetup.readiness.endpoints"
+                  :key="endpoint.url"
+                  class="mcp-setup__endpoint"
+                >
+                  <div class="mcp-setup__lines mcp-setup__address">
+                    <span
+                      v-if="endpoint.title"
+                      class="mcp-setup__strong"
+                      >{{ endpoint.title }}</span
+                    >
+                    <VcField
+                      :model-value="endpoint.url"
+                      copyable
+                    />
+                  </div>
+                  <!-- the platform issues tokens only for the endpoints Authorization:Resources lists; a critical finding gives the line -->
+                  <VcStatus :variant="endpoint.isTokenResource ? 'success' : 'danger'">
+                    {{
+                      endpoint.isTokenResource
+                        ? $t("MCP.SETUP.READINESS.IN_RESOURCES")
+                        : $t("MCP.SETUP.READINESS.NOT_IN_RESOURCES")
+                    }}
+                  </VcStatus>
+                </div>
+              </div>
+            </div>
+
+            <div class="mcp-setup__group">
+              <VcLabel>{{ $t("MCP.SETUP.READINESS.FINDINGS") }}</VcLabel>
+              <!-- in the API's order, critical first, in the server's words. A finding's id names its kind, which several
+                   findings can share. -->
+              <div
+                v-if="agentSetup.readiness.findings.length"
+                class="mcp-setup__findings"
+              >
+                <div
+                  v-for="(finding, index) in agentSetup.readiness.findings"
+                  :key="index"
+                  class="mcp-setup__finding"
+                >
+                  <div class="mcp-setup__finding-head">
+                    <VcStatus :variant="SEVERITY_VARIANTS[finding.severity]">
+                      {{ $t(severityKey(finding.severity)) }}
+                    </VcStatus>
+                    <span class="mcp-setup__strong mcp-setup__finding-title">{{ finding.title }}</span>
+                  </div>
+                  <p
+                    v-if="finding.why"
+                    class="mcp-setup__muted"
+                  >
+                    {{ finding.why }}
+                  </p>
+                  <p v-if="finding.evidence">{{ finding.evidence }}</p>
+                  <p v-if="finding.fix">
+                    <span class="mcp-setup__strong">{{ $t("MCP.SETUP.READINESS.FIX") }}</span> {{ finding.fix }}
+                  </p>
+                  <p v-if="finding.screen">
+                    <span class="mcp-setup__strong">{{ $t("MCP.SETUP.READINESS.WHERE") }}</span> {{ finding.screen }}
+                  </p>
+                </div>
+              </div>
+              <p
+                v-else
+                class="mcp-setup__muted"
+              >
+                {{ $t("MCP.SETUP.READINESS.NOTHING_MISSING") }}
+              </p>
+            </div>
+
+            <!-- the checks whose data the user may not read in Security, each with the permission it needs -->
+            <ul
+              v-if="agentSetup.readiness.notChecked.length"
+              class="mcp-setup__not-checked"
+            >
+              <li
+                v-for="notChecked in agentSetup.readiness.notChecked"
+                :key="notChecked.check"
+              >
+                <i18n-t
+                  keypath="MCP.SETUP.READINESS.NOT_CHECKED"
+                  tag="span"
+                  scope="global"
+                >
+                  <template #check>{{ notChecked.title }}</template>
+                  <template #permission>
+                    <code>{{ notChecked.permission }}</code>
+                  </template>
+                </i18n-t>
+              </li>
+            </ul>
+          </div>
+        </VcCard>
+
+        <VcCard
+          :header="$t('MCP.SETUP.ROLES')"
+          is-collapsable
+          is-collapsed
+        >
           <div class="mcp-setup__card">
             <!-- a table on desktop; on a phone each role is a card with its fields labelled -->
             <div
@@ -137,7 +266,11 @@
           </div>
         </VcCard>
 
-        <VcCard :header="$t('MCP.SETUP.APPLICATIONS')">
+        <VcCard
+          :header="$t('MCP.SETUP.APPLICATIONS')"
+          is-collapsable
+          is-collapsed
+        >
           <div class="mcp-setup__card">
             <p
               v-if="!agentSetup.rights.canReadApplications"
@@ -378,6 +511,8 @@
         <VcCard
           v-if="agentSetup.toolsWithoutRole.length"
           :header="$t('MCP.SETUP.TOOLS_WITHOUT_ROLE')"
+          is-collapsable
+          is-collapsed
         >
           <div class="mcp-setup__card">
             <p class="mcp-setup__muted">{{ $t("MCP.SETUP.TOOLS_WITHOUT_ROLE_HINT") }}</p>
@@ -404,17 +539,30 @@
 </template>
 
 <script setup lang="ts">
-// Agent setup: the roles the installed modules declare for work through agents, with the platform's roles that cover
-// them; the agents' OAuth applications per MCP endpoint, with how to connect each agent; and the tools no declared role
-// opens. Everything shown comes from GET api/mcp/setup, and the page only sends the roles and applications it prepared,
-// and the deletes of applications, to the platform's own endpoints, which check the user's rights in Security.
+// Agent setup: whether the platform is ready for agents, with the endpoints to hand out and what is still missing; the
+// roles the installed modules declare for work through agents, with the platform's roles that cover them; the agents'
+// OAuth applications per MCP endpoint, with how to connect each agent; and the tools no declared role opens. Everything
+// shown comes from GET api/mcp/setup, and the page only sends the roles and applications it prepared, and the deletes
+// of applications, to the platform's own endpoints, which check the user's rights in Security.
 import { notification, useAsync, useBlade, usePopup, type IBladeToolbar } from "@vc-shell/framework";
-import { VcBlade, VcButton, VcCard, VcContainer, VcField, VcHint, VcIcon, VcPopover, VcStatus } from "@vc-shell/framework/ui";
+import {
+  VcBlade,
+  VcButton,
+  VcCard,
+  VcContainer,
+  VcField,
+  VcHint,
+  VcIcon,
+  VcLabel,
+  VcPopover,
+  VcStatus,
+} from "@vc-shell/framework/ui";
 import { computed, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   mcpApi,
   platformApi,
+  type McpFinding,
   type McpSetupAgentApplication,
   type McpSetupAgentClient,
   type McpSetupPlatformRole,
@@ -450,6 +598,27 @@ const { loading, action: load } = useAsync(async () => {
     notification.error(t("MCP.ALERTS.LOAD_FAILED", { message: (error as Error).message }));
   }
 });
+
+// The readiness check's verdict: a critical finding stops agents from working, and the other findings are left to look
+// at. The locales have no plural forms, so one finding has a text of its own.
+const countText = (count: number, one: string, many: string) => (count === 1 ? t(one) : t(many, { count }));
+
+const verdict = computed(() => {
+  const readiness = agentSetup.value?.readiness;
+  if (readiness?.ready) return t("MCP.SETUP.READINESS.READY");
+  const critical = readiness?.findings.filter((x) => x.severity === "critical").length ?? 0;
+  return countText(critical, "MCP.SETUP.READINESS.TO_FIX_ONE", "MCP.SETUP.READINESS.TO_FIX");
+});
+
+const toLookAt = computed(() => {
+  const readiness = agentSetup.value?.readiness;
+  const others = readiness?.ready ? readiness.findings.filter((x) => x.severity !== "critical").length : 0;
+  return others ? countText(others, "MCP.SETUP.READINESS.TO_LOOK_AT_ONE", "MCP.SETUP.READINESS.TO_LOOK_AT") : undefined;
+});
+
+// A finding's severity (McpFindingSeverities) as a status, and its name
+const SEVERITY_VARIANTS = { critical: "danger", warning: "warning", info: "info" } as const;
+const severityKey = (severity: McpFinding["severity"]) => `MCP.SETUP.READINESS.SEVERITIES.${severity.toUpperCase()}`;
 
 // The roles no platform role covers or was made for; every role when the user may not read the platform's roles, and
 // the platform refuses the name of one that exists
@@ -711,7 +880,9 @@ exposeToChildren({ reload: () => load() });
   }
 
   &__roles,
-  &__clients {
+  &__clients,
+  &__endpoints,
+  &__findings {
     display: flex;
     flex-direction: column;
     border: 1px solid var(--neutrals-200);
@@ -848,6 +1019,92 @@ exposeToChildren({ reload: () => load() });
     border-radius: 10px;
     background: var(--neutrals-100);
     font-size: 12px;
+  }
+
+  // Readiness: the verdict and what is left to look at, each as wide as its content
+  // in the card's header, beside its title
+  &__verdict {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px 10px;
+  }
+
+  // a list under its label
+  &__group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  // the rows of the endpoints and of the findings, as the rows of the tables
+  &__endpoint,
+  &__finding {
+    padding: 10px 12px;
+    border-top: 1px solid var(--neutrals-200);
+    font-size: 13px;
+    word-break: break-word;
+
+    &:first-child {
+      border-top: none;
+    }
+  }
+
+  // whether the platform issues tokens for the endpoint: at its side, or under it on a narrow blade
+  &__endpoint {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px 12px;
+  }
+
+  &__address {
+    flex: 1 1 240px;
+  }
+
+  &__finding {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    p {
+      margin: 0;
+    }
+  }
+
+  // the title at the side of the severity, or under it on a narrow blade
+  &__finding-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 8px;
+  }
+
+  &__finding-title {
+    flex: 1 1 240px;
+    min-width: 0;
+  }
+
+  &__not-checked {
+    margin: 0;
+    padding-inline-start: 18px;
+    list-style: disc;
+    color: var(--neutrals-500);
+    font-size: 13px;
+
+    li + li {
+      margin-top: 4px;
+    }
+
+    code {
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: var(--neutrals-100);
+      font-size: 12px;
+      word-break: break-all;
+    }
   }
 
   // How to connect: the popover is moved out of the page, so these classes stand on their own

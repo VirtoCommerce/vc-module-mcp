@@ -136,6 +136,7 @@ public class Module : IModule, IHasConfiguration
         serviceCollection.AddTransient<IMcpJsonShortener, McpJsonShortener>();
         serviceCollection.AddTransient<IMcpRoleAssembler, McpRoleAssembler>();
         serviceCollection.AddTransient<McpToolListService>();
+        serviceCollection.AddTransient<McpReadinessCheck>();
         serviceCollection.AddTransient<McpSetupService>();
         serviceCollection.AddMcpSettingRules();
         serviceCollection.AddScoped<McpCallToolFilter>();

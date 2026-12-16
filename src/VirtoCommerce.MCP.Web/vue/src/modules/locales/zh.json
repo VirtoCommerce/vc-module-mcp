@@ -11,6 +11,27 @@
     },
     "SETUP": {
       "TITLE": "代理设置",
+      "READINESS": {
+        "TITLE": "就绪状态",
+        "READY": "已可供代理使用",
+        "TO_FIX_ONE": "代理开始工作前，还有 1 项需要修复",
+        "TO_FIX": "代理开始工作前，还有 {count} 项需要修复",
+        "TO_LOOK_AT_ONE": "有 1 项值得查看",
+        "TO_LOOK_AT": "有 {count} 项值得查看",
+        "ENDPOINTS": "要分发的端点",
+        "IN_RESOURCES": "已在 Authorization:Resources 中",
+        "NOT_IN_RESOURCES": "Authorization:Resources 中缺少",
+        "FINDINGS": "检查结果",
+        "SEVERITIES": {
+          "CRITICAL": "严重",
+          "WARNING": "警告",
+          "INFO": "信息"
+        },
+        "FIX": "修复：",
+        "WHERE": "位置：",
+        "NOTHING_MISSING": "没有缺失。",
+        "NOT_CHECKED": "{check}：未检查（需要 {permission}）"
+      },
       "ROLES": "角色",
       "ROLE": "角色",
       "MODULE": "模块",

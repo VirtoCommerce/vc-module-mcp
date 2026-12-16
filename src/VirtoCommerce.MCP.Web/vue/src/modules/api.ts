@@ -177,6 +177,55 @@ export interface McpSetupScopeTools {
   tools: string[];
 }
 
+/** One thing an analysis tool found (McpFinding in MCP.Core): the texts are English sentences the server writes */
+export interface McpFinding {
+  /** The kind of finding, such as "role-missing": several findings can be of one kind */
+  id: string;
+  severity: "critical" | "warning" | "info";
+  /** The finding in one sentence */
+  title: string;
+  /** Why it matters */
+  why?: string;
+  /** The figures or the names behind it */
+  evidence?: string;
+  /** What to do */
+  fix?: string;
+  /** Where in the back office it is fixed, such as "Security → Users" */
+  screen?: string;
+  /** Fixed by a person only, never through the tools */
+  manualOnly?: boolean;
+  category?: string;
+  objectType?: string;
+  objectId?: string;
+  objectName?: string;
+}
+
+export interface McpReadinessEndpoint {
+  title?: string;
+  /** The address to hand out */
+  url: string;
+  /** Authorization:Resources lists it, so the platform issues tokens for it; a critical finding gives the fix if not */
+  isTokenResource: boolean;
+}
+
+/** A check the user may not see, with the permission it needs */
+export interface McpReadinessNotChecked {
+  check: "roles" | "approvers" | "oauth-applications";
+  /** What it checks, such as "The declared roles and who holds them" */
+  title: string;
+  permission: string;
+}
+
+/** Whether the platform is ready for agents: the endpoints to hand out, what is missing, and the checks left out */
+export interface McpReadiness {
+  /** No critical finding among the checks made; warnings and info may remain */
+  ready: boolean;
+  endpoints: McpReadinessEndpoint[];
+  /** Critical first, then warning, then info */
+  findings: McpFinding[];
+  notChecked: McpReadinessNotChecked[];
+}
+
 export interface McpSetup {
   rights: McpSetupRights;
   /** The roles a platform role covers or was made for, then the missing ones; each by name */
@@ -184,6 +233,7 @@ export interface McpSetup {
   /** Per MCP endpoint and kind of agent, by agent and then by endpoint; empty when the user may not read the applications */
   agentClients: McpSetupAgentClient[];
   toolsWithoutRole: McpSetupScopeTools[];
+  readiness: McpReadiness;
 }
 
 // A role of the platform (Role) and an OAuth application (OpenIddictApplicationDescriptor): Agent setup sends the ones the
