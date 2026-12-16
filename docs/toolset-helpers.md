@@ -12,6 +12,7 @@ Building blocks for the tools of a module, in `VirtoCommerce.MCP.Core`, and a te
 | Describe settings as the back office does, without secrets | [`IMcpSettingTexts`, `IMcpSecretSettings`](#describe-settings) | `VirtoCommerce.MCP.Core` |
 | Call tools in a unit test as a user with given permissions | [`McpToolHarness`, `McpTestUser`](#call-tools-as-a-user) | `VirtoCommerce.MCP.Testing` |
 | Check a toolset against the conventions in one test | [`McpToolsetConventions`](#check-the-conventions) | `VirtoCommerce.MCP.Testing` |
+| Keep the README's list of a role's permissions on the code | [`McpReadme`](#keep-the-readme-on-the-role) | `VirtoCommerce.MCP.Testing` |
 
 ## Paging
 
@@ -323,3 +324,20 @@ McpToolsetConventions.Verify<McpAssemblyMarker>(x => x
 ```
 
 A tool name of `*` ignores a rule for the whole toolset. The marketing samples run this check: [`ToolsetConventionsTests`](../samples/VirtoCommerce.MCP.MarketingExtensionSample.Tests/ToolsetConventionsTests.cs).
+
+### Keep the README on the role
+
+The module's README lists the permissions of its role in a ` ```json ` block under a heading, and one test compares the block with the declaration, so the two cannot drift ([Give the role its permissions](role-toolsets.md#4-give-the-role-its-permissions), item 5):
+
+```csharp
+[Fact]
+public void TheReadme_ListsThePermissionsStoreDeclares()
+{
+    McpReadme.Find().VerifyPermissions("### The role", StoreAdministratorRoleDeclaration.Create().Permissions.Select(x => x.Name));
+}
+```
+
+- `McpReadme.Find()` reads the README.md beside the first solution at or above the test's folder: the README of the repository under test.
+- `VerifyPermissions(heading, permissions)` throws unless the block lists exactly these permissions, as written and in any order, and names what the README lists that the code does not, and the other way round. A module that adds to another module's role lists its additions the same way, as Inventory does under *The catalog manager's role*.
+- The section is the first one under the heading, outside code blocks, up to the next heading of its level or above. With several roles under one heading, pass it as the parent: `VerifyPermissions("#### Content author", permissions, parentHeading: "### Production setup")`.
+- `GetSection(heading)` gives the section's text before the block and the permissions it lists, to check the role's description too.

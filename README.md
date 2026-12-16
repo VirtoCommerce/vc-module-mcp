@@ -933,7 +933,7 @@ Do not install the samples on a shared or production environment.
 * [MCP Sample Module](samples/VirtoCommerce.MCP.SampleModule/README.md): a ten-minute demo; Claude Code signs in to a local platform, calls tools, and a second user approves its change
 * [MCP Marketing Sample](samples/VirtoCommerce.MCP.MarketingSample/README.md): a marketer's toolset and a week of work with it
 * [Build an MCP toolset for a role](docs/role-toolsets.md): from the person's requests to the tools, safeguards, permissions, an example routine and tests
-* [Helpers and tests for MCP toolsets](docs/toolset-helpers.md): `McpPage<T>`, `McpFinding`, `IMcpLinkResolver`, `McpTimeWindow`, the setup shapes (`McpSetupPartPlan` and others), `IMcpSettingTexts`, `IMcpSecretSettings`, and the `VirtoCommerce.MCP.Testing` package: call tools as a user, check the conventions
+* [Helpers and tests for MCP toolsets](docs/toolset-helpers.md): `McpPage<T>`, `McpFinding`, `IMcpLinkResolver`, `McpTimeWindow`, the setup shapes (`McpSetupPartPlan` and others), `IMcpSettingTexts`, `IMcpSecretSettings`, and the `VirtoCommerce.MCP.Testing` package: call tools as a user, check the conventions, keep the README on the role
 * [UCP module](https://github.com/VirtoCommerce/vc-module-ucp): shopping assistants for buyers, served as the `ucp` scope
 * [View on GitHub](https://github.com/VirtoCommerce/vc-module-mcp/)
 
