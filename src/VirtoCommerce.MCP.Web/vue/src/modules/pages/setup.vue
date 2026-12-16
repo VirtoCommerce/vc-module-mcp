@@ -569,6 +569,7 @@ import {
   type McpSetupRole,
   type SecurityResult,
 } from "../api";
+import { useChanges } from "../changes";
 import { agentSetup } from "../setupState";
 import { agentClientStateKey, agentClientVariant, roleStateVariant } from "../utils";
 
@@ -620,10 +621,9 @@ const toLookAt = computed(() => {
 const SEVERITY_VARIANTS = { critical: "danger", warning: "warning", info: "info" } as const;
 const severityKey = (severity: McpFinding["severity"]) => `MCP.SETUP.READINESS.SEVERITIES.${severity.toUpperCase()}`;
 
-// The roles no platform role covers or was made for; every role when the user may not read the platform's roles, and
-// the platform refuses the name of one that exists
-const isToCreate = (role: McpSetupRole) => !role.state || role.state === "missing";
-const rolesToCreate = computed(() => agentSetup.value?.roles.filter(isToCreate) ?? []);
+// The roles the API prepared a creation for: no platform role covers them or was made for them, or the user may not read
+// the platform's roles, and the platform refuses the name of one that exists
+const rolesToCreate = computed(() => agentSetup.value?.roles.filter((x) => x.createPayload) ?? []);
 
 const createBlocker = computed(() => {
   if (!rolesToCreate.value.length) return t("MCP.SETUP.NOTHING_MISSING");
@@ -642,7 +642,7 @@ const { loading: creating, action: createRoles } = useAsync(async () => {
   results.value = {};
   for (const role of rolesToCreate.value) {
     try {
-      results.value[role.id] = await platformApi.saveRole(role.createPayload);
+      results.value[role.id] = await platformApi.saveRole(role.createPayload!);
     } catch (error) {
       results.value[role.id] = { succeeded: false, errors: [(error as Error).message] };
     }
@@ -675,44 +675,21 @@ function applicationBlocker(client: McpSetupAgentClient) {
   return rights?.canUpdateApplications ? undefined : t("MCP.SETUP.ADD_ENDPOINT_NEEDS");
 }
 
-// The save or delete of an application that runs: one runs at a time, its button shows the progress and the others wait
-const runningKey = ref<string>();
+// The save or delete of an application: one runs at a time, its button shows the progress and the others wait
+const { run, isRunning, isWaiting } = useChanges(load);
 
 // Register: a new application of the agent kind for the endpoint. Add the endpoint: the stored application of the kind
 // with the endpoint added. The response is the saved application, with the client id to hand out.
-const { loading: saving, action: saveApplication } = useAsync(async (client?: McpSetupAgentClient) => {
-  runningKey.value = clientKey(client!);
-  try {
-    const saved = await platformApi.saveApplication(client!.payload!);
+function saveApplication(client: McpSetupAgentClient) {
+  return run(clientKey(client), async () => {
+    const saved = await platformApi.saveApplication(client.payload!);
     notification.success(
-      client!.state === "not-registered"
-        ? t("MCP.SETUP.REGISTERED", { agent: client!.title, clientId: saved.clientId })
-        : t("MCP.SETUP.ENDPOINT_ADDED", { agent: client!.title }),
+      client.state === "not-registered"
+        ? t("MCP.SETUP.REGISTERED", { agent: client.title, clientId: saved.clientId })
+        : t("MCP.SETUP.ENDPOINT_ADDED", { agent: client.title }),
     );
-  } catch (error) {
-    notification.error((error as Error).message);
-  }
-  await load();
-});
-
-const { loading: removing, action: removeApplication } = useAsync(
-  async (args?: { client: McpSetupAgentClient; application: McpSetupAgentApplication }) => {
-    const { client, application } = args!;
-    runningKey.value = deleteKey(client, application);
-    try {
-      await platformApi.deleteApplication(application.clientId);
-      notification.success(t("MCP.SETUP.APPLICATION_DELETED", { application: applicationName(application) }), {
-        timeout: 2500,
-      });
-    } catch (error) {
-      notification.error((error as Error).message);
-    }
-    await load();
-  },
-);
-
-const isRunning = (key: string) => (saving.value || removing.value) && runningKey.value === key;
-const isWaiting = (key: string) => (saving.value || removing.value) && runningKey.value !== key;
+  });
+}
 
 // Deleting an application disconnects every agent signed in with it at once, at every endpoint it serves, not only at
 // the row's: the user confirms it with all of them.
@@ -722,7 +699,12 @@ async function deleteApplication(client: McpSetupAgentClient, application: McpSe
     clientId: application.clientId,
     resources: application.resources.join(", "),
   });
-  if (await showConfirmation(question)) await removeApplication({ client, application });
+  if (!(await showConfirmation(question))) return;
+
+  await run(deleteKey(client, application), async () => {
+    await platformApi.deleteApplication(application.clientId);
+    notification.success(t("MCP.SETUP.APPLICATION_DELETED", { application: applicationName(application) }), { timeout: 2500 });
+  });
 }
 
 // How to connect the agent of a row (README, "Connect an AI agent"): its steps, with the row's endpoint and the client id
@@ -756,14 +738,6 @@ function toggleGuide(client: McpSetupAgentClient, event: Event) {
   guideRow.value = client;
   guideAnchor.value = event.currentTarget as HTMLElement;
   guideShown.value = true;
-}
-
-// The client id the agent enters: of the application that lists the endpoint, or of the one the endpoint is added to;
-// none before the agent kind is registered
-function guideClientId(client: McpSetupAgentClient) {
-  if (client.state === "registered") return client.applications[0].clientId;
-  if (client.state === "other-endpoint") return client.payload?.clientId;
-  return undefined;
 }
 
 function guideSteps(client: McpSetupAgentClient, clientId = CLIENT_ID_PLACEHOLDER): GuideStep[] {
@@ -819,7 +793,8 @@ function guideSteps(client: McpSetupAgentClient, clientId = CLIENT_ID_PLACEHOLDE
 const guide = computed(() => {
   const client = guideRow.value;
   if (!client) return undefined;
-  const clientId = guideClientId(client);
+  // none before the agent kind is registered
+  const clientId = client.clientId ?? undefined;
   return {
     title: t("MCP.SETUP.HOW_TO_CONNECT", { agent: client.title }),
     url: client.endpoint.url,

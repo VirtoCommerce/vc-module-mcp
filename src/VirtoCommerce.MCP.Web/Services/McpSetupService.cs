@@ -7,18 +7,19 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Server;
 using OpenIddict.Abstractions;
 using VirtoCommerce.MCP.Core.Attributes;
 using VirtoCommerce.MCP.Core.Models;
 using VirtoCommerce.MCP.Core.Roles;
 using VirtoCommerce.MCP.Core.Services;
-using VirtoCommerce.MCP.Web.Filters;
 using VirtoCommerce.MCP.Web.Models;
 using VirtoCommerce.Platform.Core;
 using VirtoCommerce.Platform.Core.Common;
 using VirtoCommerce.Platform.Core.Security;
 using VirtoCommerce.Platform.Core.Security.Search;
+using VirtoCommerce.Platform.Security.OpenIddict;
 using VirtoCommerce.Platform.Security.OpenIddict.ClientRegistration;
 using PlatformPermissions = VirtoCommerce.Platform.Core.PlatformConstants.Security.Permissions;
 
@@ -41,7 +42,8 @@ public class McpSetupService(
     IOpenIddictApplicationManager applicationManager,
     IEnumerable<IOAuthResourceProvider> resourceProviders,
     IEnumerable<McpAgentClientPreset> presets,
-    McpReadinessCheck readinessCheck)
+    McpReadinessCheck readinessCheck,
+    ILogger<McpSetupService> logger)
 {
     private const int RolePageSize = 100;
     private const string RolePrincipalAuthenticationType = "McpRole";
@@ -71,11 +73,10 @@ public class McpSetupService(
         result.ToolsWithoutRole = GetToolsWithoutRole(result.Roles);
         result.Readiness = await readinessCheck.CheckAsync(new McpReadinessContext
         {
-            Rights = result.Rights,
             Roles = result.Roles,
             Endpoints = endpoints,
             PlatformRoles = platformRoles,
-            ApplicationResources = applications != null ? await GetResourcesAsync(applications, cancellationToken) : null,
+            ApplicationResources = applications?.SelectMany(x => GetResources(x.Descriptor)).ToHashSet(StringComparer.Ordinal),
         });
 
         return result;
@@ -123,7 +124,6 @@ public class McpSetupService(
             ModuleId = role.Role.ModuleId,
             ScopeName = role.Role.ScopeName,
             Permissions = role.Permissions.Select(x => GetPermission(x, registered)).ToList(),
-            CreatePayload = CreateRole(role.Role, known),
         };
 
         var scope = scopeRegistry.GetScope(role.Role.ScopeName);
@@ -153,6 +153,13 @@ public class McpSetupService(
             result.State = result.PlatformRoles.Any(x => x.Covers) ? McpSetupRoleStates.Covered
                 : result.PlatformRoles.Count > 0 ? McpSetupRoleStates.Incomplete
                 : McpSetupRoleStates.Missing;
+        }
+
+        // To create when no platform role covers it or was made for it, and when the user may not read the platform's roles:
+        // the platform then refuses the name of a role that exists
+        if (result.State is null or McpSetupRoleStates.Missing)
+        {
+            result.CreatePayload = CreateRole(role.Role, known);
         }
 
         return result;
@@ -218,14 +225,12 @@ public class McpSetupService(
         return result;
     }
 
-    // The stored role with the permissions added: the role manager's instance is cached and stays as it is.
+    // A copy of the stored role, its permissions and their limits copied too, with the permissions added: the role manager's
+    // instance is cached and stays as it is.
     protected virtual Role AddPermissions(Role platformRole, IList<string> permissions)
     {
         var result = platformRole.CloneTyped();
-        result.Permissions = platformRole.Permissions
-            .Select(x => x.CloneTyped())
-            .Concat(permissions.Select(x => new Permission { Name = x }))
-            .ToList();
+        result.Permissions = [.. result.Permissions, .. permissions.Select(x => new Permission { Name = x })];
 
         return result;
     }
@@ -294,8 +299,8 @@ public class McpSetupService(
     }
 
     // Per endpoint and kind of agent, by agent and then by endpoint, so the rows of an agent stay together.
-    protected virtual async Task<IList<McpSetupAgentClient>> GetAgentClientsAsync(IList<McpSetupEndpoint> endpoints, IList<object> applications,
-        CancellationToken cancellationToken)
+    protected virtual async Task<IList<McpSetupAgentClient>> GetAgentClientsAsync(IList<McpSetupEndpoint> endpoints,
+        IList<(object Application, OpenIddictApplicationDescriptor Descriptor)> applications, CancellationToken cancellationToken)
     {
         var result = new List<McpSetupAgentClient>();
 
@@ -313,19 +318,16 @@ public class McpSetupService(
             .ToList();
     }
 
+    // The MCP endpoints among the platform's OAuth resources. A provider that fails is skipped, as the platform's OAuth
+    // screen skips it.
     protected virtual async Task<IList<McpSetupEndpoint>> GetEndpointsAsync(HttpContext httpContext, CancellationToken cancellationToken)
     {
-        var result = new List<McpSetupEndpoint>();
-        var context = new OAuthResourceContext { HttpContext = httpContext };
+        var resources = await resourceProviders.GetAllResourcesAsync(new OAuthResourceContext { HttpContext = httpContext }, logger, cancellationToken);
 
-        foreach (var provider in resourceProviders)
-        {
-            result.AddRange((await provider.GetResourcesAsync(context, cancellationToken))
-                .Where(x => x.Kind == McpOAuthResourceProvider.ResourceKind)
-                .Select(x => new McpSetupEndpoint { Title = x.Title, Url = x.Uri }));
-        }
-
-        return result;
+        return resources
+            .Where(x => x.Kind == McpOAuthResourceProvider.ResourceKind)
+            .Select(x => new McpSetupEndpoint { Title = x.Title, Url = x.Uri })
+            .ToList();
     }
 
     // The last registration of a kind of agent wins, so a solution replaces a preset by registering one with its id.
@@ -337,11 +339,12 @@ public class McpSetupService(
             .ToList();
     }
 
-    // The public applications an administrator registered: the agents' kind of application. The ones that registered
-    // themselves are left out.
-    protected virtual async Task<IList<object>> GetAgentApplicationsAsync(CancellationToken cancellationToken)
+    // The public applications an administrator registered, the agents' kind of application, each with a copy of it read
+    // once. The ones that registered themselves are left out.
+    protected virtual async Task<IList<(object Application, OpenIddictApplicationDescriptor Descriptor)>> GetAgentApplicationsAsync(
+        CancellationToken cancellationToken)
     {
-        var result = new List<object>();
+        var result = new List<(object Application, OpenIddictApplicationDescriptor Descriptor)>();
 
         // The list is read to the end first: the OpenIddict stores share one database connection.
         var applications = await applicationManager.ListAsync(count: null, offset: null, cancellationToken).ToListAsync(cancellationToken);
@@ -351,44 +354,20 @@ public class McpSetupService(
             if (!await applicationManager.IsSelfRegisteredAsync(application, cancellationToken) &&
                 await applicationManager.HasClientTypeAsync(application, OpenIddictConstants.ClientTypes.Public, cancellationToken))
             {
-                result.Add(application);
+                result.Add((application, await GetDescriptorAsync(application, cancellationToken)));
             }
         }
 
         return result;
     }
 
-    // The addresses the applications may get tokens for: their resource permissions.
-    protected virtual async Task<ISet<string>> GetResourcesAsync(IList<object> applications, CancellationToken cancellationToken)
-    {
-        const string resourcePrefix = OpenIddictConstants.Permissions.Prefixes.Resource;
-        var result = new HashSet<string>(StringComparer.Ordinal);
-
-        foreach (var application in applications)
-        {
-            result.UnionWith((await applicationManager.GetPermissionsAsync(application, cancellationToken))
-                .Where(x => x.StartsWith(resourcePrefix, StringComparison.Ordinal))
-                .Select(x => x[resourcePrefix.Length..]));
-        }
-
-        return result;
-    }
-
-    protected virtual async Task<McpSetupAgentClient> GetAgentClientAsync(McpSetupEndpoint endpoint, McpAgentClientPreset preset, IList<object> applications,
-        CancellationToken cancellationToken)
+    protected virtual async Task<McpSetupAgentClient> GetAgentClientAsync(McpSetupEndpoint endpoint, McpAgentClientPreset preset,
+        IList<(object Application, OpenIddictApplicationDescriptor Descriptor)> applications, CancellationToken cancellationToken)
     {
         var resource = OpenIddictConstants.Permissions.Prefixes.Resource + endpoint.Url;
         var redirectUris = preset.RedirectUris.Select(x => new Uri(x)).ToList();
-        var ofKind = new List<OpenIddictApplicationDescriptor>();
-
-        foreach (var application in applications)
-        {
-            var descriptor = await GetDescriptorAsync(application, cancellationToken);
-            if (descriptor.RedirectUris.Any(redirectUris.Contains))
-            {
-                ofKind.Add(descriptor);
-            }
-        }
+        var ofKind = applications.Where(x => x.Descriptor.RedirectUris.Any(redirectUris.Contains)).ToList();
+        var registered = ofKind.Where(x => x.Descriptor.Permissions.Contains(resource)).ToList();
 
         var result = new McpSetupAgentClient
         {
@@ -397,20 +376,21 @@ public class McpSetupService(
             RedirectUris = preset.RedirectUris.ToList(),
             Endpoint = endpoint,
         };
-        var registered = ofKind.Where(x => x.Permissions.Contains(resource)).ToList();
 
         if (registered.Count > 0)
         {
             result.State = McpSetupAgentClientStates.Registered;
-            result.Applications = GetApplications(registered);
+            result.Applications = GetApplications(registered.Select(x => x.Descriptor));
+            result.ClientId = result.Applications[0].ClientId;
         }
         else if (ofKind.Count > 0)
         {
-            // The applications as stored, before the payload adds the endpoint to one of them
+            // The endpoint is added to a copy of the application's own: the copies read once stay as stored
             result.State = McpSetupAgentClientStates.OtherEndpoint;
-            result.Applications = GetApplications(ofKind);
-            result.Payload = ofKind.OrderBy(x => x.ClientId, StringComparer.Ordinal).First();
+            result.Applications = GetApplications(ofKind.Select(x => x.Descriptor));
+            result.Payload = await GetDescriptorAsync(ofKind.MinBy(x => x.Descriptor.ClientId, StringComparer.Ordinal).Application, cancellationToken);
             result.Payload.Permissions.Add(resource);
+            result.ClientId = result.Payload.ClientId;
         }
         else
         {
@@ -421,27 +401,31 @@ public class McpSetupService(
         return result;
     }
 
-    // The applications by client id, each with the addresses it may get tokens for: its resource permissions.
+    // The applications by client id, each with the addresses it may get tokens for.
     protected virtual IList<McpSetupAgentApplication> GetApplications(IEnumerable<OpenIddictApplicationDescriptor> descriptors)
     {
-        const string resourcePrefix = OpenIddictConstants.Permissions.Prefixes.Resource;
-
         return descriptors
             .OrderBy(x => x.ClientId, StringComparer.Ordinal)
             .Select(x => new McpSetupAgentApplication
             {
                 ClientId = x.ClientId,
                 DisplayName = x.DisplayName,
-                Resources = x.Permissions
-                    .Where(permission => permission.StartsWith(resourcePrefix, StringComparison.Ordinal))
-                    .Select(permission => permission[resourcePrefix.Length..])
-                    .Order(StringComparer.Ordinal)
-                    .ToList(),
+                Resources = GetResources(x).Order(StringComparer.Ordinal).ToList(),
             })
             .ToList();
     }
 
-    // A new copy of the stored application each time, without its secret.
+    // The addresses an application may get tokens for: its resource permissions.
+    protected static IEnumerable<string> GetResources(OpenIddictApplicationDescriptor descriptor)
+    {
+        const string resourcePrefix = OpenIddictConstants.Permissions.Prefixes.Resource;
+
+        return descriptor.Permissions
+            .Where(x => x.StartsWith(resourcePrefix, StringComparison.Ordinal))
+            .Select(x => x[resourcePrefix.Length..]);
+    }
+
+    // A new copy of the stored application, without its secret.
     protected virtual async Task<OpenIddictApplicationDescriptor> GetDescriptorAsync(object application, CancellationToken cancellationToken)
     {
         var result = new OpenIddictApplicationDescriptor();
@@ -501,10 +485,9 @@ public class McpSetupService(
                 .SelectMany(x => x.Tools.Concat(x.SwitchedOffTools))
                 .ToHashSet(StringComparer.Ordinal);
 
-            var tools = toolCatalog.GetTools(scope)
-                .Where(x => McpScopeSessionConfigurator.IsVisible(x, scope) && NeedsPermission(x) && !opened.Contains(x.ProtocolTool.Name))
+            var tools = toolCatalog.GetSessionTools(scope)
+                .Where(x => NeedsPermission(x) && !opened.Contains(x.ProtocolTool.Name))
                 .Select(x => x.ProtocolTool.Name)
-                .Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal)
                 .ToList();
 

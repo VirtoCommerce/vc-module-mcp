@@ -28,7 +28,8 @@ namespace VirtoCommerce.MCP.MarketingSample.Tools;
 [McpScope(McpScopes.Admin)]
 public class ContentTools(
     ContentDemoStore content,
-    MarketingDemoStore marketing)
+    MarketingDemoStore marketing,
+    MarketingAccess access)
 {
     private const string Everyone = "everyone";
 
@@ -45,7 +46,7 @@ public class ContentTools(
         [Description("Store id.")] string store_id,
         [Description("Date, yyyy-MM-dd. Defaults to today.")] DateTime? date = null)
     {
-        var store = GetStore(context.User, MarketingSampleConstants.ContentReadPermission, store_id);
+        var store = access.GetStore(context.User, MarketingSampleConstants.ContentReadPermission, store_id);
         var day = date ?? content.Now;
         var publications = content.GetPublications(store.Id);
 
@@ -75,7 +76,7 @@ public class ContentTools(
     [Description("The placeholders of a store: name, page and what they are for.")]
     public object ListContentPlaceholders(RequestContext<CallToolRequestParams> context, [Description("Store id.")] string store_id)
     {
-        var store = GetStore(context.User, MarketingSampleConstants.ContentReadPermission, store_id);
+        var store = access.GetStore(context.User, MarketingSampleConstants.ContentReadPermission, store_id);
 
         return new
         {
@@ -137,7 +138,7 @@ public class ContentTools(
         var to = today.AddDays(Math.Clamp(days, 1, 120));
         var stores = string.IsNullOrEmpty(store_id)
             ? GetStores(context.User, MarketingSampleConstants.ContentReadPermission)
-            : [GetStore(context.User, MarketingSampleConstants.ContentReadPermission, store_id)];
+            : [access.GetStore(context.User, MarketingSampleConstants.ContentReadPermission, store_id)];
         var findings = new List<object>();
 
         foreach (var storeId in stores.Select(store => store.Id))
@@ -167,7 +168,7 @@ public class ContentTools(
         [Description("Segment of the customer, for example vip. Omit it for a customer without a segment.")] string segment_id = null,
         [Description("Date, yyyy-MM-dd. Defaults to today.")] DateTime? date = null)
     {
-        var store = GetStore(context.User, MarketingSampleConstants.ContentReadPermission, store_id);
+        var store = access.GetStore(context.User, MarketingSampleConstants.ContentReadPermission, store_id);
         var slot = content.GetPlaceholder(store.Id, placeholder) ?? throw new McpException($"Store {store.Id} has no placeholder '{placeholder}'. Use list_content_placeholders.");
         var day = date ?? content.Now;
 
@@ -311,7 +312,7 @@ public class ContentTools(
         [Description("Higher wins when publications overlap. Defaults to 10.")] int priority = 10,
         bool dryRun = false)
     {
-        var store = GetStore(context.User, MarketingSampleConstants.ContentUpdatePermission, store_id);
+        var store = access.GetStore(context.User, MarketingSampleConstants.ContentUpdatePermission, store_id);
         var item = content.GetItem(item_id) ?? throw new McpException($"Content item '{item_id}' was not found. Use search_content_items.");
         var slot = content.GetPlaceholder(store.Id, placeholder) ?? throw new McpException($"Store {store.Id} has no placeholder '{placeholder}'. Use list_content_placeholders.");
 
@@ -574,20 +575,6 @@ public class ContentTools(
         {
             throw new McpException("The window is in the past.");
         }
-    }
-
-    private DemoStore GetStore(string storeId)
-    {
-        return marketing.GetStore(storeId) ?? throw new McpException($"Store '{storeId}' was not found. Stores: {string.Join(", ", marketing.GetStores().Select(x => x.Id))}.");
-    }
-
-    // A store the permission covers for the user
-    private DemoStore GetStore(ClaimsPrincipal user, string permission, string storeId)
-    {
-        var store = GetStore(storeId);
-        MarketingAccess.EnsureAllowed(user, permission, store.Id);
-
-        return store;
     }
 
     // The stores the permission covers for the user

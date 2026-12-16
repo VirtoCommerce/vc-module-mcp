@@ -23,7 +23,7 @@ namespace VirtoCommerce.MCP.MarketingSample.Tools;
 [McpRequiresBackgroundJobs]
 public class ContentBulkTools(
     ContentDemoStore content,
-    MarketingDemoStore marketing,
+    MarketingAccess access,
     IMcpJobDispatcher jobDispatcher)
 {
     [McpServerTool(Name = "clone_content_campaign", ReadOnly = false, Destructive = false, Idempotent = false)]
@@ -37,7 +37,7 @@ public class ContentBulkTools(
         [Description("Days to move the dates by. Defaults to 0.")] int shift_days = 0,
         bool dryRun = false)
     {
-        var target = GetStore(context.User, MarketingSampleConstants.ContentUpdatePermission, target_store_id);
+        var target = access.GetStore(context.User, MarketingSampleConstants.ContentUpdatePermission, target_store_id);
         var plan = (publication_ids ?? [])
             .Select(id => GetReadablePublication(context.User, id))
             .Select(x => new
@@ -63,15 +63,6 @@ public class ContentBulkTools(
         return await jobDispatcher.EnqueueAsync<CloneContentCampaignJob>(context,
             new CloneContentCampaignPayload { PublicationIds = publication_ids, TargetStoreId = target.Id, ShiftDays = shift_days },
             new McpJobRequest { Title = $"Copy {plan.Count(x => x.copied)} publications to {target.Id}", TotalCount = plan.Count, Preview = plan });
-    }
-
-    // A store the permission covers for the user
-    private DemoStore GetStore(ClaimsPrincipal user, string permission, string storeId)
-    {
-        var store = marketing.GetStore(storeId) ?? throw new McpException($"Store '{storeId}' was not found. Stores: {string.Join(", ", marketing.GetStores().Select(x => x.Id))}.");
-        MarketingAccess.EnsureAllowed(user, permission, store.Id);
-
-        return store;
     }
 
     // A publication of a store the user may read content in

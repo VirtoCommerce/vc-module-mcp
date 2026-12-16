@@ -25,6 +25,16 @@ public class McpToolCatalog(IEnumerable<McpServerTool> tools, IEnumerable<McpToo
         return scope == null ? _tools : _tools.Where(tool => IsServed(tool, scope.Name));
     }
 
+    // The tools a session of the scope holds, as McpScopeSessionConfigurator fills it: the served ones visible to the scope,
+    // the first registration of a name. tools/list shows each to the users it is listed for (IsListedAsync).
+    public virtual IList<McpServerTool> GetSessionTools(McpScope scope)
+    {
+        return GetTools(scope)
+            .Where(tool => Filters.McpScopeSessionConfigurator.IsVisible(tool, scope))
+            .DistinctBy(tool => tool.ProtocolTool.Name, StringComparer.Ordinal)
+            .ToList();
+    }
+
     public virtual bool IsServed(McpServerTool tool, string scopeName)
     {
         ArgumentNullException.ThrowIfNull(tool);

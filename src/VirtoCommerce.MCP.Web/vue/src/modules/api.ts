@@ -142,8 +142,8 @@ export interface McpSetupRole {
   tools: string[];
   switchedOffTools: string[];
   platformRoles: McpSetupPlatformRole[];
-  /** The role to send to PUT api/platform/security/roles to create it */
-  createPayload: PlatformRole;
+  /** The role to send to PUT api/platform/security/roles to create it; none when a platform role covers it or was made for it */
+  createPayload?: PlatformRole;
 }
 
 export interface McpSetupEndpoint {
@@ -168,6 +168,8 @@ export interface McpSetupAgentClient {
   state: "registered" | "other-endpoint" | "not-registered";
   /** The applications that list the endpoint (registered), or the ones the endpoint can be added to (other-endpoint) */
   applications: McpSetupAgentApplication[];
+  /** The client id the agent enters; none until the agent kind is registered */
+  clientId?: string;
   /** The application to send to POST api/platform/oauthapps; none when registered */
   payload?: OAuthApplication;
 }
@@ -200,10 +202,7 @@ export interface McpFinding {
   objectName?: string;
 }
 
-export interface McpReadinessEndpoint {
-  title?: string;
-  /** The address to hand out */
-  url: string;
+export interface McpReadinessEndpoint extends McpSetupEndpoint {
   /** Authorization:Resources lists it, so the platform issues tokens for it; a critical finding gives the fix if not */
   isTokenResource: boolean;
 }

@@ -35,6 +35,7 @@ public class McpReadinessCheckTests
 
     private readonly HashSet<Uri> _tokenResources = [new Uri(Endpoint)];
     private readonly McpOptions _mcpOptions = new() { PublicOrigin = "https://admin.example.com" };
+    private string _scopeTitle = McpToolHarness.DefaultScope().Title;
     private string _environmentName = Environments.Production;
     private bool _backgroundJobs = true;
     private bool _selfApproval;
@@ -49,7 +50,6 @@ public class McpReadinessCheckTests
 
     private readonly McpReadinessContext _context = new()
     {
-        Rights = new McpSetupRights { CanReadRoles = true, CanReadApplications = true },
         Endpoints = [new McpSetupEndpoint { Title = "Back office", Url = Endpoint }],
         PlatformRoles =
         [
@@ -131,7 +131,7 @@ public class McpReadinessCheckTests
         Assert.DoesNotContain(development.Findings, x => x.Id == McpReadinessFindingIds.NoPublicOrigin);
     }
 
-    // The dispatcher's own test: no IBackgroundJob service while a served tool starts jobs.
+    // The dispatcher's own test: no IBackgroundJob service while a tool the scope shows starts jobs.
     [Fact]
     public async Task Check_Should_ReportMissingBackgroundJobs_WhenAToolThatStartsJobsIsServed()
     {
@@ -145,7 +145,7 @@ public class McpReadinessCheckTests
         // Assert
         Assert.DoesNotContain(installed.Findings, x => x.Id == McpReadinessFindingIds.BackgroundJobsMissing);
         var finding = Assert.Single(readiness.Findings, x => x.Id == McpReadinessFindingIds.BackgroundJobsMissing);
-        Assert.Equal((McpFindingSeverities.Critical, "Tools that start background jobs: start_bulk_job."), (finding.Severity, finding.Evidence));
+        Assert.Equal((McpFindingSeverities.Critical, "Tools that start background jobs: export_items."), (finding.Severity, finding.Evidence));
         Assert.False(readiness.Ready);
     }
 
@@ -192,7 +192,6 @@ public class McpReadinessCheckTests
     public async Task Check_Should_NameTheChecksTheUserMayNotSee()
     {
         // Arrange
-        _context.Rights = new McpSetupRights();
         _context.Roles = [Role("missing", state: null)];
         _context.PlatformRoles = null;
         _context.ApplicationResources = null;
@@ -316,12 +315,13 @@ public class McpReadinessCheckTests
         _userSearch.Verify(x => x.SearchUsersAsync(It.IsAny<UserSearchCriteria>()), Times.Never);
     }
 
-    // Among the tools the scope serves; a name it does not serve is not reported.
+    // Among the tools a session of the scope holds, matched by name as the endpoint matches them; a name it does not serve,
+    // or a tool it does not show, is not reported.
     [Fact]
     public async Task Check_Should_ReportTheSwitchedOffTools_OrTheWholeScope()
     {
         // Arrange
-        _disabledTools[McpScopes.Admin] = new HashSet<string> { "delete_item", "not_served" };
+        _disabledTools[McpScopes.Admin] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "DELETE_ITEM", "not_served", "start_scopeless_job" };
         var some = await CheckAsync();
         _disabledTools[McpScopes.Admin] = new HashSet<string> { McpToolAvailabilityService.AllTools };
 
@@ -336,6 +336,22 @@ public class McpReadinessCheckTests
         Assert.True(all.Ready);
     }
 
+    // As the endpoints are titled: a scope without a title by its name.
+    [Fact]
+    public async Task Check_Should_NameAScopeWithoutATitle_ByItsName()
+    {
+        // Arrange
+        _scopeTitle = null;
+        _disabledTools[McpScopes.Admin] = new HashSet<string> { McpToolAvailabilityService.AllTools };
+
+        // Act
+        var readiness = await CheckAsync();
+
+        // Assert
+        var finding = Assert.Single(readiness.Findings);
+        Assert.Equal(($"All tools of {McpScopes.Admin} are switched off", McpScopes.Admin), (finding.Title, finding.ObjectName));
+    }
+
     private Task<McpReadiness> CheckAsync()
     {
         return CreateCheck().CheckAsync(_context);
@@ -344,6 +360,7 @@ public class McpReadinessCheckTests
     private McpReadinessCheck CreateCheck()
     {
         var scope = McpToolHarness.DefaultScope();
+        scope.Title = _scopeTitle;
         var scopeRegistry = new Mock<IMcpScopeRegistry>();
         scopeRegistry.Setup(x => x.Scopes).Returns([scope]);
         scopeRegistry.Setup(x => x.GetScope(McpScopes.Admin)).Returns(scope);
@@ -353,7 +370,8 @@ public class McpReadinessCheckTests
         services.AddSingleton(scopeRegistry.Object);
         services.AddSingleton(new FixtureStore());
         services.AddMcpTools<FixtureTools>();
-        services.AddMcpTools<ReadinessTools>();
+        services.AddMcpTools<FixtureJobTools>();
+        services.AddMcpTools<ScopelessJobTools>();
         if (_backgroundJobs)
         {
             services.AddSingleton(Mock.Of<IBackgroundJob>());
@@ -387,12 +405,12 @@ public class McpReadinessCheckTests
     }
 }
 
-// A tool that starts background jobs
+// A tool that starts background jobs and names no scope: no scope shows it, so the checks leave it out
 [McpServerToolType]
-public sealed class ReadinessTools
+public sealed class ScopelessJobTools
 {
-    [McpServerTool(Name = "start_bulk_job"), McpRequiresBackgroundJobs]
-    public static string StartBulkJob()
+    [McpServerTool(Name = "start_scopeless_job"), McpRequiresBackgroundJobs]
+    public static string StartScopelessJob()
     {
         return "started";
     }

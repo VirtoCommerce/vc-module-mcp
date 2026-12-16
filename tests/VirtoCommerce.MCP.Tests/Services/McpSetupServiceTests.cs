@@ -11,12 +11,14 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.Server;
 using Moq;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
 using VirtoCommerce.MCP.Core;
+using VirtoCommerce.MCP.Core.Attributes;
 using VirtoCommerce.MCP.Core.Extensions;
 using VirtoCommerce.MCP.Core.Models;
 using VirtoCommerce.MCP.Core.Roles;
@@ -85,6 +87,7 @@ public class McpSetupServiceTests
 
     private readonly Mock<IRoleSearchService> _roleSearch = new();
     private readonly Mock<IOpenIddictApplicationManager> _applicationManager = new();
+    private bool _aResourceProviderFails;
 
     public McpSetupServiceTests()
     {
@@ -94,7 +97,7 @@ public class McpSetupServiceTests
             TotalCount = _platformRoles.Count,
         });
         _applicationManager.Setup(x => x.ListAsync(It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()))
-            .Returns(() => AsAsync(_applications.Select(x => (object)x.Id).ToList()));
+            .Returns(() => _applications.Select(x => (object)x.Id).ToList().ToAsyncEnumerable());
         _applicationManager.Setup(x => x.GetPropertiesAsync(It.IsAny<object>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((object id, CancellationToken _) => _applications.Single(x => x.Id == (string)id).SelfRegistered
                 ? ImmutableDictionary<string, JsonElement>.Empty.Add(SelfRegisteredClientConstants.RegistrationProperty, JsonSerializer.SerializeToElement(SelfRegisteredClientConstants.ClientIdMetadataDocument))
@@ -104,8 +107,6 @@ public class McpSetupServiceTests
         _applicationManager.Setup(x => x.PopulateAsync(It.IsAny<OpenIddictApplicationDescriptor>(), It.IsAny<object>(), It.IsAny<CancellationToken>()))
             .Callback((OpenIddictApplicationDescriptor descriptor, object id, CancellationToken _) => Copy(_applications.Single(x => x.Id == (string)id).Descriptor, descriptor))
             .Returns(ValueTask.CompletedTask);
-        _applicationManager.Setup(x => x.GetPermissionsAsync(It.IsAny<object>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((object id, CancellationToken _) => _applications.Single(x => x.Id == (string)id).Descriptor.Permissions.ToImmutableArray());
     }
 
     [Fact]
@@ -154,6 +155,7 @@ public class McpSetupServiceTests
         Assert.Equal(("role-1", true, 3, 1), (covering.Id, covering.Covers, covering.HolderCount, covering.OtherPermissionCount));
         Assert.Equal([FixtureTools.ReadPermission], covering.LimitedPermissions);
         Assert.Null(covering.UpdatePayload);
+        Assert.Null(role.CreatePayload);
     }
 
     // A module installed after the role was made adds a permission: the role holds the declaring module's own permissions,
@@ -177,6 +179,7 @@ public class McpSetupServiceTests
         Assert.Equal([AccessPermission, FixtureTools.ReadPermission, FixtureTools.UpdatePermission], incomplete.UpdatePayload.Permissions.Select(x => x.Name));
         Assert.Equal("store-1", incomplete.UpdatePayload.Permissions[1].AssignedScopes.Single().Scope);
         Assert.Equal(2, stored.Permissions.Count);
+        Assert.Null(role.CreatePayload);
     }
 
     // A role without a permission the declaring module declares was not made for the declared role, whatever else it holds.
@@ -298,6 +301,7 @@ public class McpSetupServiceTests
         var claudeApplication = Assert.Single(claudeCode.Applications);
         Assert.Equal(("claude-client", "claude-client"), (claudeApplication.ClientId, claudeApplication.DisplayName));
         Assert.Equal([Endpoint], claudeApplication.Resources);
+        Assert.Equal("claude-client", claudeCode.ClientId);
         Assert.Null(claudeCode.Payload);
 
         // The application as stored: the endpoint is added only to the payload
@@ -307,6 +311,7 @@ public class McpSetupServiceTests
         Assert.Equal("chatgpt-client", chatGptApplication.ClientId);
         Assert.Equal([OtherEndpoint], chatGptApplication.Resources);
         Assert.Equal("chatgpt-client", chatGpt.Payload.ClientId);
+        Assert.Equal("chatgpt-client", chatGpt.ClientId);
         Assert.Contains("rsrc:" + Endpoint, chatGpt.Payload.Permissions);
         Assert.Contains("rsrc:" + OtherEndpoint, chatGpt.Payload.Permissions);
         Assert.Null(chatGpt.Payload.ClientSecret);
@@ -314,6 +319,7 @@ public class McpSetupServiceTests
         var vsCode = clients["vscode"];
         Assert.Equal(McpSetupAgentClientStates.NotRegistered, vsCode.State);
         Assert.Empty(vsCode.Applications);
+        Assert.Null(vsCode.ClientId);
         Assert.True(Guid.TryParse(vsCode.Payload.ClientId, out _));
         Assert.Equal(("VS Code", OpenIddictConstants.ClientTypes.Public, OpenIddictConstants.ConsentTypes.Explicit),
             (vsCode.Payload.DisplayName, vsCode.Payload.ClientType, vsCode.Payload.ConsentType));
@@ -322,6 +328,38 @@ public class McpSetupServiceTests
             ["ept:authorization", "ept:end_session", "ept:token", "gt:authorization_code", "gt:refresh_token", "rsrc:" + Endpoint, "rst:code", "scp:profile"],
             vsCode.Payload.Permissions.Order(StringComparer.Ordinal));
         Assert.Equal(["ft:pkce"], vsCode.Payload.Requirements);
+    }
+
+    // The endpoint is added to a copy of the application's own: the application as read stays as stored, so the readiness
+    // check still finds no application that lists the endpoint.
+    [Fact]
+    public async Task GetSetup_Should_AddTheEndpointToACopy_AndLeaveTheApplicationAsRead()
+    {
+        // Arrange
+        AddApplication("app-2", "chatgpt-client", ChatGptRedirect, OtherEndpoint);
+
+        // Act
+        var setup = await GetSetupAsync();
+
+        // Assert
+        var chatGpt = setup.AgentClients.Single(x => x.PresetId == "chatgpt");
+        Assert.Equal(McpSetupAgentClientStates.OtherEndpoint, chatGpt.State);
+        Assert.Contains("rsrc:" + Endpoint, chatGpt.Payload.Permissions);
+        Assert.Contains(setup.Readiness.Findings, x => x.Id == McpReadinessFindingIds.NoOAuthApplication && x.ObjectId == Endpoint);
+    }
+
+    // As the platform's OAuth screen lists the resources: a provider that fails is skipped, and the endpoints of the others stay.
+    [Fact]
+    public async Task GetSetup_Should_SkipAResourceProviderThatFails()
+    {
+        // Arrange
+        _aResourceProviderFails = true;
+
+        // Act
+        var setup = await GetSetupAsync();
+
+        // Assert
+        Assert.Equal([Endpoint], setup.Readiness.Endpoints.Select(x => x.Url));
     }
 
     // Agents register public applications; a client that registered itself is not one an administrator manages here.
@@ -461,6 +499,7 @@ public class McpSetupServiceTests
         });
         services.AddSingleton(new FixtureStore());
         services.AddMcpTools<FixtureTools>();
+        services.AddMcpTools<OtherScopeTools>();
         var provider = services.BuildServiceProvider();
         var authorizationService = provider.GetRequiredService<IAuthorizationService>();
 
@@ -505,9 +544,13 @@ public class McpSetupServiceTests
 
         var resources = new Mock<IOAuthResourceProvider>();
         resources.Setup(x => x.GetResourcesAsync(It.IsAny<OAuthResourceContext>(), It.IsAny<CancellationToken>())).ReturnsAsync(() => _resources.ToList());
+        var failingResources = new Mock<IOAuthResourceProvider>();
+        failingResources.Setup(x => x.GetResourcesAsync(It.IsAny<OAuthResourceContext>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("The provider failed."));
+        IOAuthResourceProvider[] resourceProviders = _aResourceProviderFails ? [failingResources.Object, resources.Object] : [resources.Object];
 
         return new McpSetupService(authorizationService, roleAssembler, registrar.Object, scopeRegistry.Object, toolCatalog, toolList, _roleSearch.Object,
-            roleManager.Object, userSearch.Object, _applicationManager.Object, [resources.Object], _presets, readinessCheck);
+            roleManager.Object, userSearch.Object, _applicationManager.Object, resourceProviders, _presets, readinessCheck, NullLogger<McpSetupService>.Instance);
     }
 
     private void AddApplication(string id, string clientId, string redirectUri, string endpoint, string secret = null, bool selfRegistered = false,
@@ -566,14 +609,16 @@ public class McpSetupServiceTests
 
         return result;
     }
+}
 
-    private static async IAsyncEnumerable<object> AsAsync(IEnumerable<object> items)
+// A tool that needs a permission in another scope: the admin scope does not show it, so no role there has to open it
+[McpServerToolType]
+[McpScope("other")]
+public sealed class OtherScopeTools
+{
+    [McpServerTool(Name = "archive_items"), Authorize(FixtureTools.UpdatePermission)]
+    public static string ArchiveItems()
     {
-        await Task.Yield();
-
-        foreach (var item in items)
-        {
-            yield return item;
-        }
+        return "archived";
     }
 }

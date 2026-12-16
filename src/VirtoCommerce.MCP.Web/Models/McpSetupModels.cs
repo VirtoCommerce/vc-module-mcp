@@ -39,13 +39,8 @@ public class McpReadiness
     public IList<McpReadinessNotChecked> NotChecked { get; set; } = [];
 }
 
-public class McpReadinessEndpoint
+public class McpReadinessEndpoint : McpSetupEndpoint
 {
-    public string Title { get; set; }
-
-    // The address to hand out
-    public string Url { get; set; }
-
     // Whether Authorization:Resources lists it, so that the platform issues tokens for it
     public bool IsTokenResource { get; set; }
 }
@@ -151,8 +146,9 @@ public class McpSetupRole
     // The platform's roles that cover it or were made for it
     public IList<McpSetupPlatformRole> PlatformRoles { get; set; } = [];
 
-    // The role to send to PUT api/platform/security/roles to create it: a new id, so a name another role has is refused
-    // instead of changing that role. It holds the permissions the platform knows, granted globally.
+    // The role to send to PUT api/platform/security/roles to create it; null when a platform role covers it or was made for
+    // it. A new id, so a name another role has is refused instead of changing that role. It holds the permissions the
+    // platform knows, granted globally.
     public Role CreatePayload { get; set; }
 }
 
@@ -232,6 +228,10 @@ public class McpSetupAgentClient
     // The applications that list the endpoint, with the client ids to hand out (registered), or the ones the endpoint can be
     // added to (other-endpoint)
     public IList<McpSetupAgentApplication> Applications { get; set; } = [];
+
+    // The client id the agent enters: of the first application that lists the endpoint (registered), or of the one the
+    // endpoint is added to (other-endpoint); null until the agent kind is registered
+    public string ClientId { get; set; }
 
     // The application to send to POST api/platform/oauthapps: a new one (not-registered), or a stored one with the
     // endpoint added (other-endpoint). It never holds a client secret.

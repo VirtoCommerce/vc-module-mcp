@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace VirtoCommerce.MCP.Core.Roles;
+namespace VirtoCommerce.MCP.Core.Models;
 
 // A kind of agent Agent setup registers OAuth applications for, such as ChatGPT. A module or a solution adds a kind
 // with AddMcpAgentClientPreset.

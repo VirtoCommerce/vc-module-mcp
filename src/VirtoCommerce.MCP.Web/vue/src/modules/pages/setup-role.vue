@@ -230,7 +230,7 @@
 // needs each, and the tools it opens. It shows its part of the page's answer; adding the missing permissions sends the
 // platform role the API prepared to the platform, deleting a platform role asks the platform to delete it, and then the
 // page reloads the answer.
-import { notification, useAsync, useBlade, usePopup } from "@vc-shell/framework";
+import { notification, useBlade, usePopup } from "@vc-shell/framework";
 import {
   VcBanner,
   VcBlade,
@@ -244,9 +244,10 @@ import {
   VcRow,
   VcStatus,
 } from "@vc-shell/framework/ui";
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { platformApi, type McpSetupPlatformRole } from "../api";
+import { useChanges } from "../changes";
 import { agentSetup } from "../setupState";
 
 defineBlade({
@@ -262,38 +263,12 @@ const { showConfirmation } = usePopup();
 
 const role = computed(() => agentSetup.value?.roles.find((x) => x.id === param.value));
 
-// The change to a platform role that runs: one runs at a time, its button shows the progress and the others wait
+// The change to a platform role: one runs at a time, its button shows the progress and the others wait
 type RoleChange = "add" | "delete";
-const running = ref<string>();
 const changeKey = (change: RoleChange, platformRole: McpSetupPlatformRole) => `${change}|${platformRole.id}`;
-
-const { loading: adding, action: add } = useAsync(async (platformRole?: McpSetupPlatformRole) => {
-  running.value = changeKey("add", platformRole!);
-  try {
-    const result = await platformApi.saveRole(platformRole!.updatePayload!);
-    if (result.succeeded) notification.success(t("MCP.SETUP.MISSING_ADDED", { role: platformRole!.name }), { timeout: 2500 });
-    else notification.error((result.errors ?? []).join(" "));
-  } catch (error) {
-    notification.error((error as Error).message);
-  }
-  await callParent("reload");
-});
-
-const { loading: removing, action: remove } = useAsync(async (platformRole?: McpSetupPlatformRole) => {
-  running.value = changeKey("delete", platformRole!);
-  try {
-    await platformApi.deleteRole(platformRole!.id);
-    notification.success(t("MCP.SETUP.ROLE_DELETED", { role: platformRole!.name }), { timeout: 2500 });
-  } catch (error) {
-    notification.error((error as Error).message);
-  }
-  await callParent("reload");
-});
-
-const isRunning = (change: RoleChange, platformRole: McpSetupPlatformRole) =>
-  (adding.value || removing.value) && running.value === changeKey(change, platformRole);
-const isWaiting = (change: RoleChange, platformRole: McpSetupPlatformRole) =>
-  (adding.value || removing.value) && running.value !== changeKey(change, platformRole);
+const changes = useChanges(() => callParent("reload"));
+const isRunning = (change: RoleChange, platformRole: McpSetupPlatformRole) => changes.isRunning(changeKey(change, platformRole));
+const isWaiting = (change: RoleChange, platformRole: McpSetupPlatformRole) => changes.isWaiting(changeKey(change, platformRole));
 
 // Everyone who holds the platform role gets the permissions at once, so the user confirms them by name
 async function addMissing(platformRole: McpSetupPlatformRole) {
@@ -301,14 +276,25 @@ async function addMissing(platformRole: McpSetupPlatformRole) {
     permissions: platformRole.missingPermissions.join(", "),
     role: platformRole.name,
   });
-  if (await showConfirmation(question)) await add(platformRole);
+  if (!(await showConfirmation(question))) return;
+
+  await changes.run(changeKey("add", platformRole), async () => {
+    const result = await platformApi.saveRole(platformRole.updatePayload!);
+    if (result.succeeded) notification.success(t("MCP.SETUP.MISSING_ADDED", { role: platformRole.name }), { timeout: 2500 });
+    else notification.error((result.errors ?? []).join(" "));
+  });
 }
 
 // Everyone who holds the platform role loses its permissions, and an agent already signed in keeps them until its token
 // renews, so the user confirms it by name
 async function deleteRole(platformRole: McpSetupPlatformRole) {
   const question = t("MCP.SETUP.CONFIRM_DELETE_ROLE", { role: platformRole.name, count: platformRole.holderCount });
-  if (await showConfirmation(question)) await remove(platformRole);
+  if (!(await showConfirmation(question))) return;
+
+  await changes.run(changeKey("delete", platformRole), async () => {
+    await platformApi.deleteRole(platformRole.id);
+    notification.success(t("MCP.SETUP.ROLE_DELETED", { role: platformRole.name }), { timeout: 2500 });
+  });
 }
 </script>
 

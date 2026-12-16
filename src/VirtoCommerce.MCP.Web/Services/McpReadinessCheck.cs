@@ -54,7 +54,7 @@ public class McpReadinessCheck(
         findings.AddRange(GetPublicOriginFindings());
         findings.AddRange(GetBackgroundJobsFindings());
 
-        if (context.Rights.CanReadRoles)
+        if (context.PlatformRoles != null)
         {
             findings.AddRange(GetRoleFindings(context.Roles));
         }
@@ -167,7 +167,7 @@ public class McpReadinessCheck(
         }
 
         var tools = scopeRegistry.Scopes
-            .SelectMany(toolCatalog.GetTools)
+            .SelectMany(toolCatalog.GetSessionTools)
             .Where(x => x.Metadata.OfType<McpRequiresBackgroundJobsAttribute>().Any())
             .Select(x => x.ProtocolTool.Name)
             .Distinct(StringComparer.Ordinal)
@@ -402,8 +402,11 @@ public class McpReadinessCheck(
             }
             else
             {
-                var served = toolCatalog.GetTools(scope).Select(x => x.ProtocolTool.Name).ToHashSet(StringComparer.Ordinal);
-                var tools = disabled.Where(served.Contains).Order(StringComparer.Ordinal).ToList();
+                var tools = toolCatalog.GetSessionTools(scope)
+                    .Select(x => x.ProtocolTool.Name)
+                    .Where(x => McpToolAvailabilityService.IsDisabled(disabled, x))
+                    .Order(StringComparer.Ordinal)
+                    .ToList();
                 if (tools.Count == 0)
                 {
                     continue;
@@ -439,8 +442,9 @@ public class McpReadinessCheck(
         return new McpReadinessNotChecked { Check = check, Title = title, Permission = permission };
     }
 
+    // As the endpoints are titled (McpOAuthResourceProvider)
     protected static string GetName(McpScope scope)
     {
-        return string.IsNullOrEmpty(scope.Title) ? scope.Path : scope.Title;
+        return scope.Title ?? scope.Name;
     }
 }
