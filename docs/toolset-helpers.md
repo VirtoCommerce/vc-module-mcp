@@ -339,5 +339,5 @@ public void TheReadme_ListsThePermissionsStoreDeclares()
 
 - `McpReadme.Find()` reads the README.md beside the first solution at or above the test's folder: the README of the repository under test.
 - `VerifyPermissions(heading, permissions)` throws unless the block lists exactly these permissions, as written and in any order, and names what the README lists that the code does not, and the other way round. A module that adds to another module's role lists its additions the same way, as Inventory does under *The catalog manager's role*.
-- The section is the first one under the heading, outside code blocks, up to the next heading of its level or above. With several roles under one heading, pass it as the parent: `VerifyPermissions("#### Content author", permissions, parentHeading: "### Production setup")`.
+- The section is the first one under the heading, outside code blocks, up to the next heading of its level or above. With several roles under one heading, pass it as the parent: `VerifyPermissions("#### Content author (AI agents)", permissions, parentHeading: "### Production setup")`.
 - `GetSection(heading)` gives the section's text before the block and the permissions it lists, to check the role's description too.

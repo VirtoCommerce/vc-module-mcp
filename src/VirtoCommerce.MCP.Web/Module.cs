@@ -169,7 +169,7 @@ public class Module : IModule, IHasConfiguration
             ModuleId = ModuleConstants.ModuleId,
             Name = "Agent approver",
             Description = "Reviews the changes AI agents submit for approval, and approves or rejects them. An approved change runs as its " +
-                "approver, so an approver also needs the role of the change's toolset, such as Store administrator.",
+                "approver, so an approver also needs the role of the change's toolset, such as Store administrator (AI agents).",
             Permissions =
             [
                 new McpRolePermission
