@@ -149,6 +149,8 @@ export interface McpSetupRole {
 export interface McpSetupEndpoint {
   title?: string;
   url: string;
+  /** The name of the endpoint's server in an agent, as How to connect gives it: each endpoint has its own */
+  serverName: string;
 }
 
 /** An OAuth application of a kind of agent, as stored */

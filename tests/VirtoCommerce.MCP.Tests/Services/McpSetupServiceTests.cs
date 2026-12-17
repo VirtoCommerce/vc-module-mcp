@@ -217,6 +217,27 @@ public class McpSetupServiceTests
         Assert.Empty(role.PlatformRoles);
     }
 
+    // A role under the declared name, the one Agent setup creates it under, was made for the declared role even after one of
+    // its module's own permissions was taken away in Security: it is incomplete and gets the permission back, and no second
+    // role of that name is prepared (the platform refuses a name that is taken, in any case).
+    [Fact]
+    public async Task GetSetup_Should_FindARoleUnderTheDeclaredName_ThatLacksAPermissionTheModuleDeclares()
+    {
+        // Arrange
+        _platformRoles.Add(PlatformRole("role-4", "item MANAGER", FixtureTools.ReadPermission, FixtureTools.UpdatePermission));
+
+        // Act
+        var role = (await GetSetupAsync()).Roles.Single();
+
+        // Assert
+        Assert.Equal(McpSetupRoleStates.Incomplete, role.State);
+        var incomplete = Assert.Single(role.PlatformRoles);
+        Assert.Equal(("role-4", false), (incomplete.Id, incomplete.Covers));
+        Assert.Equal([AccessPermission], incomplete.MissingPermissions);
+        Assert.Equal([FixtureTools.ReadPermission, FixtureTools.UpdatePermission, AccessPermission], incomplete.UpdatePayload.Permissions.Select(x => x.Name));
+        Assert.Null(role.CreatePayload);
+    }
+
     // The platform's roles and their holders, and its OAuth applications, show only to a user who may read them in Security.
     [Fact]
     public async Task GetSetup_Should_LeaveOutRolesAndApplications_WithoutTheRights()
@@ -444,6 +465,27 @@ public class McpSetupServiceTests
             ("Claude Code", "Back office", Endpoint), ("Claude Code", "Vendor portal", OtherEndpoint),
             ("VS Code", "Back office", Endpoint), ("VS Code", "Vendor portal", OtherEndpoint),
         ], clients.Select(x => (x.Title, x.Endpoint.Title, x.Endpoint.Url)));
+    }
+
+    // How to connect names each endpoint's server apart, so that an agent connected to several endpoints keeps them apart:
+    // virto for the back office, virto-{scope} for another scope, virto-{host} for a scope's endpoint on a host of its own.
+    [Fact]
+    public async Task GetSetup_Should_GiveEachEndpoint_AServerNameOfItsOwn()
+    {
+        // Arrange
+        _resources.Add(new OAuthResource { Uri = OtherEndpoint, Title = "Vendor portal", Kind = McpOAuthResourceProvider.ResourceKind });
+        _resources.Add(new OAuthResource { Uri = "https://Shop.Example.com/mcp", Title = "Shop", Kind = McpOAuthResourceProvider.ResourceKind });
+
+        // Act
+        var serverNames = (await GetSetupAsync()).AgentClients
+            .Select(x => x.Endpoint)
+            .DistinctBy(x => x.Url)
+            .ToDictionary(x => x.Title, x => x.ServerName);
+
+        // Assert
+        Assert.Equal("virto", serverNames["Back office"]);
+        Assert.Equal("virto-vendor", serverNames["Vendor portal"]);
+        Assert.Equal("virto-shop-example-com", serverNames["Shop"]);
     }
 
     // The platform's POST of an application changes the application of a client id that exists.

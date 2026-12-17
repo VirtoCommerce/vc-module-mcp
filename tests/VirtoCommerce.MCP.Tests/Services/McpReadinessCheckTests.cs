@@ -226,6 +226,40 @@ public class McpReadinessCheckTests
         Assert.True(readiness.Ready);
     }
 
+    // A finding names a platform role once when it has the declared name, the one Agent setup creates it under, and both
+    // names for a role renamed in Security. An approver works in the back office, so its finding says why approvers matter.
+    [Fact]
+    public async Task Check_Should_NameAPlatformRoleOnce_WhenItHasTheDeclaredName_AndTellApproversTheirOwnReason()
+    {
+        // Arrange
+        var approver = Role("Agent approver", McpSetupRoleStates.Covered, new McpSetupPlatformRole { Name = "agent APPROVER", Covers = true });
+        approver.IsApprover = true;
+        _context.Roles =
+        [
+            Role("Item manager", McpSetupRoleStates.Incomplete, new McpSetupPlatformRole { Name = "Item manager", MissingPermissions = ["items:update"] }),
+            Role("Item editor", McpSetupRoleStates.Incomplete, new McpSetupPlatformRole { Name = "Editors", MissingPermissions = ["items:update"] }),
+            Role("Item reader", McpSetupRoleStates.Covered, new McpSetupPlatformRole { Name = "Item reader", Covers = true }),
+            Role("Item writer", McpSetupRoleStates.Covered, new McpSetupPlatformRole { Name = "Writers", Covers = true }),
+            approver,
+        ];
+
+        // Act
+        var findings = (await CheckAsync()).Findings.Where(x => x.Category == "roles").ToList();
+
+        // Assert
+        Assert.Equal(
+        [
+            "Item manager lacks some of its permissions",
+            "Editors, made for Item editor, lacks some of its permissions",
+            "Nobody holds Item reader",
+            "Nobody holds Writers, which covers Item writer",
+            "Nobody holds Agent approver",
+        ], findings.Select(x => x.Title));
+        Assert.Equal(("Nobody does this work through an agent yet.", "Give the role to the people who do this work."), (findings[2].Why, findings[2].Fix));
+        Assert.Equal(("Nobody approves the agents' changes with this role yet.", "Give it, with the toolset's role, to the people who review the agents' changes."),
+            (findings[4].Why, findings[4].Fix));
+    }
+
     [Fact]
     public async Task Check_Should_ReportAnEndpointNoApplicationLists()
     {

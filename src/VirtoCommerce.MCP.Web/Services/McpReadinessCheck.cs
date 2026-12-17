@@ -250,8 +250,11 @@ public class McpReadinessCheck(
             else if (role.State == McpSetupRoleStates.Incomplete)
             {
                 var incomplete = role.PlatformRoles.Where(x => !x.Covers).ToList();
+                var names = incomplete.Select(x => x.Name).ToList();
                 result.Add(CreateRoleFinding(role, McpReadinessFindingIds.RoleIncomplete,
-                    $"{string.Join(", ", incomplete.Select(x => x.Name))}, made for {role.Name}, lacks some of its permissions",
+                    HasTheDeclaredName(names, role)
+                        ? $"{role.Name} lacks some of its permissions"
+                        : $"{string.Join(", ", names)}, made for {role.Name}, lacks some of its permissions",
                     "Some of the toolset's tools or parts stay closed to its people.",
                     $"Missing: {string.Join(", ", incomplete.SelectMany(x => x.MissingPermissions).Distinct(StringComparer.OrdinalIgnoreCase))}.",
                     "Open the role and add the missing permissions.",
@@ -260,16 +263,27 @@ public class McpReadinessCheck(
             else if (role.State == McpSetupRoleStates.Covered && role.PlatformRoles.Where(x => x.Covers).Sum(x => x.HolderCount) == 0)
             {
                 var covering = role.PlatformRoles.Where(x => x.Covers).Select(x => x.Name).ToList();
+                // An approver reviews the agents' changes in the back office, with the toolset's role: no work through an agent
                 result.Add(CreateRoleFinding(role, McpReadinessFindingIds.RoleNotHeld,
-                    $"Nobody holds {string.Join(", ", covering)}, which covers {role.Name}",
-                    "Nobody does this work through an agent yet.",
+                    HasTheDeclaredName(covering, role)
+                        ? $"Nobody holds {role.Name}"
+                        : $"Nobody holds {string.Join(", ", covering)}, which covers {role.Name}",
+                    role.IsApprover ? "Nobody approves the agents' changes with this role yet." : "Nobody does this work through an agent yet.",
                     evidence: null,
-                    "Give the role to the people who do this work.",
+                    role.IsApprover
+                        ? "Give it, with the toolset's role, to the people who review the agents' changes."
+                        : "Give the role to the people who do this work.",
                     "Security → Users"));
             }
         }
 
         return result;
+    }
+
+    // One platform role under the declared name, the one Agent setup creates it under, is named once
+    private static bool HasTheDeclaredName(IList<string> platformRoleNames, McpSetupRole role)
+    {
+        return platformRoleNames.Count == 1 && platformRoleNames[0].EqualsIgnoreCase(role.Name);
     }
 
     protected virtual McpFinding CreateRoleFinding(McpSetupRole role, string id, string title, string why, string evidence, string fix, string screen)

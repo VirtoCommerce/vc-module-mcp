@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Server;
 using OpenIddict.Abstractions;
+using VirtoCommerce.MCP.Core;
 using VirtoCommerce.MCP.Core.Attributes;
 using VirtoCommerce.MCP.Core.Models;
 using VirtoCommerce.MCP.Core.Roles;
@@ -47,6 +48,7 @@ public class McpSetupService(
 {
     private const int RolePageSize = 100;
     private const string RolePrincipalAuthenticationType = "McpRole";
+    private const string ServerNamePrefix = "virto";
 
     public virtual async Task<McpSetup> GetSetupAsync(ClaimsPrincipal user, HttpContext httpContext, CancellationToken cancellationToken = default)
     {
@@ -136,12 +138,12 @@ public class McpSetupService(
 
         if (platformRoles != null)
         {
-            // The declaring module's own permissions find a role made for this one, whatever its name
+            // The declaring module's own permissions find a role made for this one, whatever its name; so does the declared name
             var declared = role.Role.Permissions.Select(x => x.Name).Where(registered.ContainsKey).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
             foreach (var platformRole in platformRoles)
             {
-                var match = MatchPlatformRole(platformRole, known, declared);
+                var match = MatchPlatformRole(platformRole, known, declared, role.Role.Name);
                 if (match != null)
                 {
                     match.HolderCount = await CountHoldersAsync(platformRole.Name, holderCounts);
@@ -188,9 +190,10 @@ public class McpSetupService(
     }
 
     // A role covers the declared one when it holds every permission of it the platform knows, limited or not. A role that
-    // holds the declaring module's own permissions but lacks some of the others was made for it. Any other role is not
-    // related to it.
-    protected virtual McpSetupPlatformRole MatchPlatformRole(Role platformRole, IList<string> known, IList<string> declared)
+    // lacks some of them was made for it when it holds the declaring module's own permissions, or when it has the declared
+    // name, the one Agent setup creates it under: a role that lost one of its module's own permissions in Security is still
+    // the one made for it. Any other role is not related to it.
+    protected virtual McpSetupPlatformRole MatchPlatformRole(Role platformRole, IList<string> known, IList<string> declared, string declaredName)
     {
         if (known.Count == 0)
         {
@@ -202,8 +205,9 @@ public class McpSetupService(
             .ToDictionary(x => x.Key, x => x.First(), StringComparer.OrdinalIgnoreCase);
         var missing = known.Where(x => !held.ContainsKey(x)).ToList();
         var covers = missing.Count == 0;
+        var madeFor = (declared.Count > 0 && declared.All(held.ContainsKey)) || platformRole.Name.EqualsIgnoreCase(declaredName);
 
-        if (!covers && (declared.Count == 0 || declared.Any(x => !held.ContainsKey(x))))
+        if (!covers && !madeFor)
         {
             return null;
         }
@@ -351,8 +355,26 @@ public class McpSetupService(
         var result = AbstractTypeFactory<McpSetupEndpoint>.TryCreateInstance();
         result.Title = resource.Title;
         result.Url = resource.Uri;
+        result.ServerName = GetServerName(resource);
 
         return result;
+    }
+
+    // The name an agent gives the endpoint's server, the one How to connect uses: virto for the back office, virto-{scope} for
+    // the endpoint of another scope (/{scope}/mcp), and virto-{host} for a scope's endpoint on a host of its own (/mcp). Each
+    // endpoint gets its own, so that an agent connected to several endpoints keeps them apart.
+    protected virtual string GetServerName(OAuthResource resource)
+    {
+        var uri = new Uri(resource.Uri);
+        var segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+
+        if (segments.Length >= 2 && segments[^1].EqualsIgnoreCase(McpScope.HostEndpointPath.TrimStart('/')))
+        {
+            var scopeName = segments[^2];
+            return scopeName.EqualsIgnoreCase(McpScopes.Admin) ? ServerNamePrefix : $"{ServerNamePrefix}-{scopeName.ToLowerInvariant()}";
+        }
+
+        return $"{ServerNamePrefix}-{uri.Host.Replace('.', '-')}";
     }
 
     // The last registration of a kind of agent wins, so a solution replaces a preset by registering one with its id.

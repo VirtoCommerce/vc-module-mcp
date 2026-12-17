@@ -466,7 +466,7 @@
                           <code>{{ MCP_COMMAND }}</code>
                         </template>
                         <template #server>
-                          <code>{{ SERVER_NAME }}</code>
+                          <code>{{ guide.serverName }}</code>
                         </template>
                         <template #name>
                           <code>{{ CONNECTOR_NAME }}</code>
@@ -602,6 +602,12 @@ const { loading, action: load } = useAsync(async () => {
   }
 });
 
+// A load after anything but a creation: the answers of the last creation are out of date then, and go
+function reload() {
+  results.value = {};
+  return load();
+}
+
 // The readiness check's verdict: a critical finding stops agents from working, and the other findings are left to look
 // at. The locales have no plural forms, so one finding has a text of its own.
 const countText = (count: number, one: string, many: string) => (count === 1 ? t(one) : t(many, { count }));
@@ -678,7 +684,7 @@ function applicationBlocker(client: McpSetupAgentClient) {
 }
 
 // The save or delete of an application: one runs at a time, its button shows the progress and the others wait
-const { run, isRunning, isWaiting } = useChanges(load);
+const { run, isRunning, isWaiting } = useChanges(reload);
 
 // Register: a new application of the agent kind for the endpoint. Add the endpoint: the stored application of the kind
 // with the endpoint added. The response is the saved application, with the client id to hand out. The platform replaces
@@ -721,7 +727,6 @@ async function deleteApplication(client: McpSetupAgentClient, application: McpSe
 // to enter, in a popover at the row's button. The commands, the file and the addresses are built here and shown as code:
 // they are never translated.
 const GUIDE_URL = "https://github.com/VirtoCommerce/vc-module-mcp#connect-an-ai-agent";
-const SERVER_NAME = "virto";
 const CONNECTOR_NAME = "Virto Commerce";
 const MCP_COMMAND = "/mcp";
 const VSCODE_FILE = ".vscode/mcp.json";
@@ -762,7 +767,8 @@ function guideSteps(client: McpSetupAgentClient, clientId = CLIENT_ID_PLACEHOLDE
   if (!client.connectSteps.length) return [...first, { key: "MCP.SETUP.GUIDE.OTHER" }];
 
   const textValues = { url, clientId, redirectUris: client.redirectUris.join(", ") };
-  const codeValues = { url, clientId, callbackPort: callbackPort(client), server: SERVER_NAME };
+  // the endpoint's own server name, so that an agent connected to several endpoints keeps them apart
+  const codeValues = { url, clientId, callbackPort: callbackPort(client), server: client.endpoint.serverName };
   return [
     ...first,
     ...client.connectSteps.map((step) => ({
@@ -791,6 +797,7 @@ const guide = computed(() => {
   return {
     title: t("MCP.SETUP.HOW_TO_CONNECT", { agent: client.title }),
     url: client.endpoint.url,
+    serverName: client.endpoint.serverName,
     clientId,
     redirectUris: client.redirectUris,
     steps: guideSteps(client, clientId),
@@ -827,10 +834,10 @@ load();
 onUnmounted(() => (agentSetup.value = undefined));
 
 const bladeToolbar = ref<IBladeToolbar[]>([
-  { id: "refresh", title: t("MCP.TOOLBAR.REFRESH"), icon: "lucide-refresh-cw", clickHandler: () => load() },
+  { id: "refresh", title: t("MCP.TOOLBAR.REFRESH"), icon: "lucide-refresh-cw", clickHandler: () => reload() },
 ]);
 
-exposeToChildren({ reload: () => load() });
+exposeToChildren({ reload: () => reload() });
 </script>
 
 <style lang="scss">
@@ -839,6 +846,8 @@ exposeToChildren({ reload: () => load() });
   display: flex;
   flex-direction: column;
   gap: 16px;
+  // the tables answer to the page's own width, which a blade opened beside it takes half of
+  container: mcp-setup / inline-size;
 
   &__card {
     display: flex;
@@ -1146,9 +1155,9 @@ exposeToChildren({ reload: () => load() });
     }
   }
 
-  @media (max-width: 767px) {
-    padding: 12px;
-
+  // A narrow page, on a phone or beside a role's blade, shows each role and each application as a card with its fields
+  // labelled: in the table, the columns would shrink to a few letters a line
+  @container mcp-setup (max-width: 880px) {
     &__role,
     &__client {
       grid-template-columns: 1fr;
@@ -1167,6 +1176,10 @@ exposeToChildren({ reload: () => load() });
     &__open {
       display: none;
     }
+  }
+
+  @media (max-width: 767px) {
+    padding: 12px;
   }
 }
 </style>

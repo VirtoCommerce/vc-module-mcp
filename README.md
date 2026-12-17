@@ -87,7 +87,7 @@ Menu names in the agents change from release to release; if a step does not matc
 
 ## Set up the platform for agents
 
-An administrator does this once per platform, mostly on one screen of the Admin Shell: **Configuration → AI agents (MCP) → Agent setup** (`mcp:manage`). Its **Readiness** section at the top says what is still missing, why it matters and how to fix it, and shows *Ready for agents* when nothing critical is left.
+An administrator does this once per platform, mostly on one screen of the Admin Shell: **Agent setup**, in its **Configuration** menu (`mcp:manage`). Its **Readiness** section at the top says what is still missing, why it matters and how to fix it, and shows *Ready for agents* when nothing critical is left.
 
 1. **Install** `VirtoCommerce.MCP` (platform 3.1112.0 or later) and the modules that bring the toolsets and the scopes, such as Store, Catalog, Site Builder, UCP or your own (see the [Samples](#samples)). Tools that change many objects at once also need `VirtoCommerce.BackgroundJobs`.
 1. **Set the endpoints up** in `appsettings.json`, then restart the platform:
@@ -103,7 +103,7 @@ An administrator does this once per platform, mostly on one screen of the Admin 
 
     The platform issues tokens only for the endpoints `Authorization:Resources` lists. Readiness shows each endpoint as *In Authorization:Resources* or *Missing from Authorization:Resources*, and for a missing one gives the whole line to set. Outside Development, an endpoint without a public origin refuses every token; see [appsettings.json](#appsettingsjson).
 1. **In Agent setup, create the roles and register the agents:**
-    * **Roles** lists the roles the installed modules declare, such as **Store administrator (AI agents)** and **Catalog manager (AI agents)**, each with its permissions, why the role needs each one, and the tools it opens. **Create the missing roles** creates those the platform has no role for, under their declared names, which end in *(AI agents)* so that they take no name of the platform's other roles, such as the B2B storefront's Store administrator. A role made for one of them that lacks some of its permissions, for example after a module that adds to it was installed later, gets **Add the missing permissions** in its blade, which removes nothing. A created role holds its permissions for the whole platform: rename it, or limit it to some stores or catalogs, in **Security → Roles**.
+    * **Roles** lists the roles the installed modules declare, such as **Store administrator (AI agents)** and **Catalog manager (AI agents)**, each with its permissions, why the role needs each one, and the tools it opens. **Create the missing roles** creates those the platform has no role for, under their declared names, which end in *(AI agents)* so that they take no name of the platform's other roles, such as the B2B storefront's Store administrator. A role made for one of them, one that holds its module's own permissions or has its declared name, that lacks some of its permissions, for example after a module that adds to it was installed later or after a permission was taken away in Security, gets **Add the missing permissions** in its blade, which removes nothing. A created role holds its permissions for the whole platform: rename it, or limit it to some stores or catalogs, in **Security → Roles**.
     * **OAuth applications** has a row per endpoint and kind of agent: Claude Code, Claude Desktop and claude.ai, ChatGPT and VS Code. **Register** creates the agent's application for the endpoint, and **Add the endpoint** adds the endpoint to the application the agent already has for another one. **How to connect** on each row says what the user does in that agent, with the endpoint and the client id filled in. Agents that identify themselves with a client ID metadata document, such as Claude Code, Claude Desktop and claude.ai, need no application on a scope that lets agents register themselves; see [Agents that register themselves](#agents-that-register-themselves).
 1. **Give the roles to people** in **Security → Users**. Agents have no permissions of their own: an agent sees the tools its user's permissions open, the same permissions that protect the back office and the REST API. Give the toolset's role to the people who do the work, and **Agent approver** (`mcp:approve`) together with the toolset's role to the people who approve the agents' changes, because an approved change runs as its approver. `mcp:audit:read` opens **Agent audit log**, and `mcp:manage` the screens that run the agents.
 1. **Hand out** the endpoint address and the client id of each agent you registered, once Readiness says *Ready for agents*.
@@ -226,11 +226,11 @@ Which sites may register, and dynamic client registration for agents that don't 
 | **Agent setup** shows no platform roles or no OAuth applications | The user lacks `platform:security:read` or `platform:security:oauth_applications:read`; Readiness names the checks it left out |
 | claude.ai or ChatGPT cannot reach the endpoint | They connect from their own cloud: the endpoint must be reachable from the internet over HTTPS |
 
-To check a connection, ask the agent "What can you do in Virto Commerce?": **Configuration → AI agents (MCP) → Agent audit log** shows the call with the user and the client id, and **Connected agents** lists the agent. The [MCP Sample Module](samples/VirtoCommerce.MCP.SampleModule/README.md) walks through all of this on a local platform with Claude Code.
+To check a connection, ask the agent "What can you do in Virto Commerce?": **Agent audit log** (Admin Shell, **Configuration** menu) shows the call with the user and the client id, and **Connected agents** lists the agent. The [MCP Sample Module](samples/VirtoCommerce.MCP.SampleModule/README.md) walks through all of this on a local platform with Claude Code.
 
 ## Work with agents in the back office
 
-Everything people do with agents is in the back office, under **Configuration → AI agents (MCP)**, on desktop and phone:
+Everything people do with agents is in the back office, in the Admin Shell's **Configuration** menu, on desktop and phone:
 
 | Screen | Who | What it does |
 | --- | --- | --- |
