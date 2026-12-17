@@ -149,9 +149,18 @@ public class McpSetupService(
                 }
             }
 
-            result.State = result.PlatformRoles.Any(x => x.Covers) ? McpSetupRoleStates.Covered
-                : result.PlatformRoles.Count > 0 ? McpSetupRoleStates.Incomplete
-                : McpSetupRoleStates.Missing;
+            if (result.PlatformRoles.Any(x => x.Covers))
+            {
+                result.State = McpSetupRoleStates.Covered;
+            }
+            else if (result.PlatformRoles.Count > 0)
+            {
+                result.State = McpSetupRoleStates.Incomplete;
+            }
+            else
+            {
+                result.State = McpSetupRoleStates.Missing;
+            }
         }
 
         // To create when no platform role covers it or was made for it, and when the user may not read the platform's roles:

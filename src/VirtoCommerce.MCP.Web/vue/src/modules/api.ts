@@ -299,8 +299,8 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
     // { errors }
     let message = text;
     try {
-      const body = JSON.parse(text) as { message?: string; errors?: unknown };
-      message = body.message ?? (Array.isArray(body.errors) ? body.errors.join(" ") : text);
+      const refusal = JSON.parse(text) as { message?: string; errors?: unknown };
+      message = refusal.message ?? (Array.isArray(refusal.errors) ? refusal.errors.join(" ") : text);
     } catch {
       // not JSON
     }
