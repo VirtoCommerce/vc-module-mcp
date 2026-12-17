@@ -65,7 +65,7 @@
       "MISSING_ADDED": "Behörigheterna som saknades har lagts till i {role}",
       "DELETE_ROLE": "Ta bort rollen",
       "DELETE_ROLE_NEEDS": "Kräver platform:security:roles:delete",
-      "CONFIRM_DELETE_ROLE": "Ta bort rollen {role}? Rollens innehavare ({count}) förlorar dess behörigheter; en agent som redan är inloggad behåller dem tills dess token förnyas, inom 30 minuter.",
+      "CONFIRM_DELETE_ROLE": "Ta bort rollen {role}? Rollens innehavare ({count}) förlorar dess behörigheter; en agent som redan är inloggad behåller dem tills dess token förnyas, inom åtkomsttokenets livslängd (30 minuter som standard).",
       "ROLE_DELETED": "Rollen {role} har tagits bort",
       "WHY": "Varför",
       "CAN_BE_LIMITED": "Kan begränsas",

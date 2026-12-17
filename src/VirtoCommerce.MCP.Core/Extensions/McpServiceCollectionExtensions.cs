@@ -10,6 +10,7 @@ using VirtoCommerce.MCP.Core.Models;
 using VirtoCommerce.MCP.Core.Roles;
 using VirtoCommerce.MCP.Core.Services;
 using VirtoCommerce.MCP.Core.Settings;
+using VirtoCommerce.Platform.Core.Common;
 
 namespace VirtoCommerce.MCP.Core.Extensions;
 
@@ -106,7 +107,12 @@ public static class McpServiceCollectionExtensions
         ArgumentException.ThrowIfNullOrEmpty(roleId);
         ArgumentNullException.ThrowIfNull(permissions);
 
-        services.AddSingleton(new McpRoleAddition { RoleId = roleId, ModuleId = moduleId, Permissions = permissions.ToList() });
+        var addition = AbstractTypeFactory<McpRoleAddition>.TryCreateInstance();
+        addition.RoleId = roleId;
+        addition.ModuleId = moduleId;
+        addition.Permissions = permissions.ToList();
+
+        services.AddSingleton(addition);
         return services;
     }
 

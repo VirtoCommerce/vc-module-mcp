@@ -101,8 +101,8 @@ public sealed class McpReadme
         };
     }
 
-    // Throws unless the json block under the heading lists exactly these permissions, as written and in any order: the
-    // message names what the README lists that the code does not, and the other way round.
+    // Throws unless the json block under the heading lists exactly these permissions, each once, as written and in any
+    // order: the message names what the README lists that the code does not, the other way round, and what it lists twice.
     public void VerifyPermissions(string heading, IEnumerable<string> permissions, string parentHeading = null)
     {
         ArgumentNullException.ThrowIfNull(permissions);
@@ -111,12 +111,13 @@ public sealed class McpReadme
         var listed = GetSection(heading, parentHeading).Permissions;
         var notInCode = listed.Except(expected, StringComparer.Ordinal).ToList();
         var notListed = expected.Except(listed, StringComparer.Ordinal).ToList();
+        var listedTwice = listed.GroupBy(x => x, StringComparer.Ordinal).Where(x => x.Count() > 1).Select(x => x.Key).ToList();
 
-        if (notInCode.Count > 0 || notListed.Count > 0)
+        if (notInCode.Count > 0 || notListed.Count > 0 || listedTwice.Count > 0)
         {
             throw new InvalidOperationException(
                 $"The json block under '{heading}' in README.md differs from the code. In README.md, not in the code: [{string.Join(", ", notInCode)}]. " +
-                $"In the code, not in README.md: [{string.Join(", ", notListed)}].");
+                $"In the code, not in README.md: [{string.Join(", ", notListed)}]. Listed more than once in README.md: [{string.Join(", ", listedTwice)}].");
         }
     }
 

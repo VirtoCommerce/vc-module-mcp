@@ -159,11 +159,21 @@ export interface McpSetupAgentApplication {
   resources: string[];
 }
 
+/** A step of How to connect (McpAgentConnectStep in MCP.Core) */
+export interface McpAgentConnectStep {
+  /** A translation key of the screen, or plain text in which {url}, {clientId} and {redirectUris} are filled in */
+  text: string;
+  /** A command or a file to copy, in which {url}, {clientId}, {callbackPort} and {server} are filled in */
+  code?: string;
+}
+
 /** A kind of agent at an MCP endpoint */
 export interface McpSetupAgentClient {
   presetId: string;
   title?: string;
   redirectUris: string[];
+  /** How to connect the agent: the kind's steps, none for a kind that brings no steps */
+  connectSteps: McpAgentConnectStep[];
   endpoint: McpSetupEndpoint;
   state: "registered" | "other-endpoint" | "not-registered";
   /** The applications that list the endpoint (registered), or the ones the endpoint can be added to (other-endpoint) */

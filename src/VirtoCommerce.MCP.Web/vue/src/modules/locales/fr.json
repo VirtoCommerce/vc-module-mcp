@@ -65,7 +65,7 @@
       "MISSING_ADDED": "Les permissions manquantes sont ajoutées à {role}",
       "DELETE_ROLE": "Supprimer le rôle",
       "DELETE_ROLE_NEEDS": "Nécessite platform:security:roles:delete",
-      "CONFIRM_DELETE_ROLE": "Supprimer le rôle {role} ? Ses titulaires ({count}) perdent ses permissions ; un agent déjà connecté les garde jusqu'au renouvellement de son jeton, dans les 30 minutes.",
+      "CONFIRM_DELETE_ROLE": "Supprimer le rôle {role} ? Ses titulaires ({count}) perdent ses permissions ; un agent déjà connecté les garde jusqu'au renouvellement de son jeton, au plus pendant la durée de vie du jeton d'accès (30 minutes par défaut).",
       "ROLE_DELETED": "Le rôle {role} est supprimé",
       "WHY": "Pourquoi",
       "CAN_BE_LIMITED": "Peut être limitée",

@@ -246,7 +246,7 @@ import {
 } from "@vc-shell/framework/ui";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { platformApi, type McpSetupPlatformRole } from "../api";
+import { mcpApi, platformApi, type McpSetupPlatformRole } from "../api";
 import { useChanges } from "../changes";
 import { agentSetup } from "../setupState";
 
@@ -270,17 +270,25 @@ const changes = useChanges(() => callParent("reload"));
 const isRunning = (change: RoleChange, platformRole: McpSetupPlatformRole) => changes.isRunning(changeKey(change, platformRole));
 const isWaiting = (change: RoleChange, platformRole: McpSetupPlatformRole) => changes.isWaiting(changeKey(change, platformRole));
 
-// Everyone who holds the platform role gets the permissions at once, so the user confirms them by name
+// Everyone who holds the platform role gets the permissions at once, so the user confirms them by name. The platform
+// replaces the whole role with what it gets, so the role is read again first: a change made in Security since the page
+// loaded stays, and the user confirms what is missing now.
 async function addMissing(platformRole: McpSetupPlatformRole) {
-  const question = t("MCP.SETUP.CONFIRM_ADD_MISSING", {
-    permissions: platformRole.missingPermissions.join(", "),
-    role: platformRole.name,
-  });
-  if (!(await showConfirmation(question))) return;
-
   await changes.run(changeKey("add", platformRole), async () => {
-    const result = await platformApi.saveRole(platformRole.updatePayload!);
-    if (result.succeeded) notification.success(t("MCP.SETUP.MISSING_ADDED", { role: platformRole.name }), { timeout: 2500 });
+    const current = (await mcpApi.getSetup()).roles
+      .find((x) => x.id === role.value?.id)
+      ?.platformRoles.find((x) => x.id === platformRole.id);
+    // complete or gone meanwhile: the reload shows it
+    if (!current?.updatePayload) return;
+
+    const question = t("MCP.SETUP.CONFIRM_ADD_MISSING", {
+      permissions: current.missingPermissions.join(", "),
+      role: current.name,
+    });
+    if (!(await showConfirmation(question))) return;
+
+    const result = await platformApi.saveRole(current.updatePayload);
+    if (result.succeeded) notification.success(t("MCP.SETUP.MISSING_ADDED", { role: current.name }), { timeout: 2500 });
     else notification.error((result.errors ?? []).join(" "));
   });
 }

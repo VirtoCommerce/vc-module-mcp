@@ -65,7 +65,7 @@
       "MISSING_ADDED": "As permissões ausentes foram adicionadas a {role}",
       "DELETE_ROLE": "Excluir a função",
       "DELETE_ROLE_NEEDS": "Requer platform:security:roles:delete",
-      "CONFIRM_DELETE_ROLE": "Excluir a função {role}? Seus titulares ({count}) perdem as permissões dela; um agente já conectado as mantém até o token dele ser renovado, em até 30 minutos.",
+      "CONFIRM_DELETE_ROLE": "Excluir a função {role}? Seus titulares ({count}) perdem as permissões dela; um agente já conectado as mantém até o token dele ser renovado, no máximo durante a validade do token de acesso (30 minutos por padrão).",
       "ROLE_DELETED": "A função {role} foi excluída",
       "WHY": "Motivo",
       "CAN_BE_LIMITED": "Pode ser limitada",

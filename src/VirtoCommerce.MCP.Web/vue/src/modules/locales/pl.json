@@ -65,7 +65,7 @@
       "MISSING_ADDED": "Brakujące uprawnienia dodano do roli {role}",
       "DELETE_ROLE": "Usuń rolę",
       "DELETE_ROLE_NEEDS": "Wymaga platform:security:roles:delete",
-      "CONFIRM_DELETE_ROLE": "Usunąć rolę {role}? Użytkownicy tej roli ({count}) stracą jej uprawnienia; agent, który jest już zalogowany, zachowa je do odnowienia swojego tokenu, najdłużej przez 30 minut.",
+      "CONFIRM_DELETE_ROLE": "Usunąć rolę {role}? Użytkownicy tej roli ({count}) stracą jej uprawnienia; agent, który jest już zalogowany, zachowa je do odnowienia swojego tokenu, najdłużej przez czas ważności tokenu dostępu (domyślnie 30 minut).",
       "ROLE_DELETED": "Rola {role} została usunięta",
       "WHY": "Powód",
       "CAN_BE_LIMITED": "Można ograniczyć",

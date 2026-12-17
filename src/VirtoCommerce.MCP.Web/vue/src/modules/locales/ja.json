@@ -65,7 +65,7 @@
       "MISSING_ADDED": "{role} に不足している権限を追加しました",
       "DELETE_ROLE": "ロールを削除",
       "DELETE_ROLE_NEEDS": "platform:security:roles:delete が必要です",
-      "CONFIRM_DELETE_ROLE": "ロール {role} を削除しますか？ 保持者（{count} 人）はこのロールの権限を失います。すでにサインインしているエージェントは、トークンが更新されるまで（最長 30 分）権限を保持します。",
+      "CONFIRM_DELETE_ROLE": "ロール {role} を削除しますか？ 保持者（{count} 人）はこのロールの権限を失います。すでにサインインしているエージェントは、トークンが更新されるまで（最長でアクセス トークンの有効期間、既定では 30 分）権限を保持します。",
       "ROLE_DELETED": "ロール {role} を削除しました",
       "WHY": "理由",
       "CAN_BE_LIMITED": "限定可能",

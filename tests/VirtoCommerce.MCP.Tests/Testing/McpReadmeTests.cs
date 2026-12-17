@@ -133,6 +133,26 @@ public class McpReadmeTests
         Assert.Contains("In the code, not in README.md: [STORE:READ]", exception.Message);
     }
 
+    // Each once: a README that lists a permission twice differs from the role, which holds it once.
+    [Fact]
+    public void VerifyPermissions_Should_Throw_WhenTheBlockListsAPermissionTwice()
+    {
+        // Arrange
+        var readme = new McpReadme("""
+            ### The role
+
+            ```json
+            ["store:read", "store:update", "store:read"]
+            ```
+            """);
+
+        // Act
+        var exception = Assert.Throws<InvalidOperationException>(() => readme.VerifyPermissions("### The role", ["store:read", "store:update"]));
+
+        // Assert
+        Assert.Contains("Listed more than once in README.md: [store:read]", exception.Message);
+    }
+
     // The README of the repository: beside the first solution at or above the test's folder.
     [Fact]
     public void Find_Should_ReadTheReadme_BesideTheSolutionAboveTheFolder()

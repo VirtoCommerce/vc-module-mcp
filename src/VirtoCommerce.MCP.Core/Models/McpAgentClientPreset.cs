@@ -14,4 +14,8 @@ public class McpAgentClientPreset
 
     // Where the agent receives the result of the sign-in.
     public IList<string> RedirectUris { get; set; } = [];
+
+    // What the user does in the agent to connect it, in order: Agent setup's How to connect shows them with the endpoint
+    // and the client id filled in, and a generic step for a kind without steps.
+    public IList<McpAgentConnectStep> ConnectSteps { get; set; } = [];
 }

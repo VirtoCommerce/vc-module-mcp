@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using OpenIddict.Abstractions;
+using VirtoCommerce.MCP.Core.Models;
 
 namespace VirtoCommerce.MCP.Web.Models;
 
@@ -10,6 +11,9 @@ public class McpSetupAgentClient
     public string Title { get; set; }
 
     public IList<string> RedirectUris { get; set; } = [];
+
+    // How to connect the agent: the kind's steps (McpAgentClientPreset.ConnectSteps)
+    public IList<McpAgentConnectStep> ConnectSteps { get; set; } = [];
 
     public McpSetupEndpoint Endpoint { get; set; }
 

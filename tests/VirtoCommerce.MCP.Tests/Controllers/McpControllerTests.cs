@@ -76,7 +76,7 @@ public class McpControllerTests
         var result = await controller.GetTools();
 
         // Assert
-        var tools = Assert.IsAssignableFrom<IEnumerable<McpToolInfo>>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        var tools = Assert.IsType<IEnumerable<McpToolInfo>>(Assert.IsType<OkObjectResult>(result.Result).Value, exactMatch: false);
         var searchItems = Assert.Single(tools, x => x.Name == "search_items");
         Assert.StartsWith("Search items.", searchItems.Description);
     }

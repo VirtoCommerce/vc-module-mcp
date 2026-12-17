@@ -89,7 +89,7 @@ Menu names in the agents change from release to release; if a step does not matc
 
 An administrator does this once per platform, mostly on one screen of the Admin Shell: **Configuration → AI agents (MCP) → Agent setup** (`mcp:manage`). Its **Readiness** section at the top says what is still missing, why it matters and how to fix it, and shows *Ready for agents* when nothing critical is left.
 
-1. **Install** `VirtoCommerce.MCP` (platform 3.1111.0 or later) and the modules that bring the toolsets and the scopes, such as Store, Catalog, Site Builder, UCP or your own (see the [Samples](#samples)). Tools that change many objects at once also need `VirtoCommerce.BackgroundJobs`.
+1. **Install** `VirtoCommerce.MCP` (platform 3.1112.0 or later) and the modules that bring the toolsets and the scopes, such as Store, Catalog, Site Builder, UCP or your own (see the [Samples](#samples)). Tools that change many objects at once also need `VirtoCommerce.BackgroundJobs`.
 1. **Set the endpoints up** in `appsettings.json`, then restart the platform:
 
     ```json
@@ -130,7 +130,7 @@ Deleting cuts people and agents off. An agent signed in with a deleted applicati
 | Nobody may approve the agents' changes in a scope, and self-approval is off | critical | **Agent approver**, with the toolset's role, for a person who reviews the changes |
 | Only one person may approve them | warning | **Agent approver** for a second person |
 | A declared role is missing, lacks permissions, or nobody holds it | warning | **Create the missing roles**, **Add the missing permissions**, or Security → Users |
-| No OAuth application lists an endpoint | warning | **Register** |
+| No public OAuth application lists an endpoint | warning | **Register** |
 | Self-approval is on | info | Turn `MCP.Approval.AllowSelfApproval` off, unless one administrator runs the platform or it is a demo |
 | Tools are switched off | info | **Agent tools** |
 

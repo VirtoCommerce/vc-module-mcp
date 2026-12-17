@@ -65,7 +65,7 @@
       "MISSING_ADDED": "The missing permissions are added to {role}",
       "DELETE_ROLE": "Delete the role",
       "DELETE_ROLE_NEEDS": "Needs platform:security:roles:delete",
-      "CONFIRM_DELETE_ROLE": "Delete the role {role}? Its holders ({count}) lose its permissions; an agent already signed in keeps them until its token renews, within 30 minutes.",
+      "CONFIRM_DELETE_ROLE": "Delete the role {role}? Its holders ({count}) lose its permissions; an agent already signed in keeps them until its token renews, within the access token's lifetime (30 minutes by default).",
       "ROLE_DELETED": "The role {role} is deleted",
       "WHY": "Why",
       "CAN_BE_LIMITED": "Can be limited",

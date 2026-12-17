@@ -228,7 +228,7 @@ public class McpSetupService(
         result.Id = Guid.NewGuid().ToString();
         result.Name = role.Name;
         result.Description = role.Description;
-        result.Permissions = permissions.Select(x => new Permission { Name = x }).ToList();
+        result.Permissions = permissions.Select(CreatePermission).ToList();
 
         return result;
     }
@@ -238,7 +238,15 @@ public class McpSetupService(
     protected virtual Role AddPermissions(Role platformRole, IList<string> permissions)
     {
         var result = platformRole.CloneTyped();
-        result.Permissions = [.. result.Permissions, .. permissions.Select(x => new Permission { Name = x })];
+        result.Permissions = [.. result.Permissions, .. permissions.Select(CreatePermission)];
+
+        return result;
+    }
+
+    protected virtual Permission CreatePermission(string name)
+    {
+        var result = AbstractTypeFactory<Permission>.TryCreateInstance();
+        result.Name = name;
 
         return result;
     }
@@ -390,6 +398,7 @@ public class McpSetupService(
         result.PresetId = preset.Id;
         result.Title = preset.Title;
         result.RedirectUris = preset.RedirectUris.ToList();
+        result.ConnectSteps = preset.ConnectSteps.ToList();
         result.Endpoint = endpoint;
 
         if (registered.Count > 0)

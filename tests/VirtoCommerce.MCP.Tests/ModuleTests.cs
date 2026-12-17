@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -89,6 +91,30 @@ public class ModuleTests
         Assert.Equal(["https://claude.ai/api/mcp/auth_callback"], presets[1].RedirectUris);
         Assert.Equal(["https://chatgpt.com/connector_platform_oauth_redirect"], presets[2].RedirectUris);
         Assert.Equal(["http://127.0.0.1:33418", "https://vscode.dev/redirect"], presets[3].RedirectUris);
+    }
+
+    // How to connect: each kind the module registers brings its steps, whose texts are translation keys every locale of the
+    // screen has, so a renamed key cannot drop an agent to the generic step unnoticed.
+    [Fact]
+    public void Initialize_Should_GiveEachAgentKind_StepsWhoseTextsEveryLocaleHas()
+    {
+        // Arrange
+        var presets = Initialize()
+            .Where(x => x.ServiceType == typeof(McpAgentClientPreset))
+            .Select(x => (McpAgentClientPreset)x.ImplementationInstance)
+            .ToList();
+        var locales = LocaleFiles();
+
+        // Act
+        var missing = locales
+            .SelectMany(locale => presets.SelectMany(x => x.ConnectSteps).Where(x => !HasText(locale.Value, x.Text)).Select(x => $"{locale.Key}: {x.Text}"))
+            .ToList();
+
+        // Assert
+        Assert.All(presets, x => Assert.NotEmpty(x.ConnectSteps));
+        Assert.Contains("en.json", locales.Keys);
+        Assert.Empty(missing);
+        Assert.Equal("claude mcp add --transport http {server} {url} --client-id {clientId} --callback-port {callbackPort}", presets[0].ConnectSteps[0].Code);
     }
 
     [Fact]
@@ -194,6 +220,35 @@ public class ModuleTests
         }
 
         return configuration;
+    }
+
+    // The screen's locale files: src/VirtoCommerce.MCP.Web/vue/src/modules/locales beside the solution, by file name
+    private static Dictionary<string, JsonElement> LocaleFiles()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (folder != null && folder.GetFiles("*.sln").Length == 0)
+        {
+            folder = folder.Parent;
+        }
+
+        Assert.NotNull(folder);
+        return Directory.GetFiles(Path.Combine(folder.FullName, "src", "VirtoCommerce.MCP.Web", "vue", "src", "modules", "locales"), "*.json")
+            .ToDictionary(x => Path.GetFileName(x), x => JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(x)));
+    }
+
+    // Whether the locale has a text under the key, such as MCP.SETUP.GUIDE.CLAUDE_OPEN
+    private static bool HasText(JsonElement locale, string key)
+    {
+        var node = locale;
+        foreach (var part in key.Split('.'))
+        {
+            if (node.ValueKind != JsonValueKind.Object || !node.TryGetProperty(part, out node))
+            {
+                return false;
+            }
+        }
+
+        return node.ValueKind == JsonValueKind.String;
     }
 
     private static ServiceCollection Initialize(Dictionary<string, string> configuration = null)

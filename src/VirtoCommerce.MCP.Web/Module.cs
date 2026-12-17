@@ -182,13 +182,72 @@ public class Module : IModule, IHasConfiguration
     }
 
     // The kinds of agents Agent setup registers OAuth applications for, with the redirect URIs the agents use at the time of
-    // writing (README, "Set up the platform for agents"). A module or a solution adds a kind, or replaces one by its id.
+    // writing and the steps that connect them (README, "Set up the platform for agents"). The steps' texts are the screen's
+    // translation keys. A module or a solution adds a kind, or replaces one by its id.
     private static void AddAgentClientPresets(IServiceCollection serviceCollection)
     {
-        serviceCollection.AddMcpAgentClientPreset(new McpAgentClientPreset { Id = "claude-code", Title = "Claude Code", RedirectUris = ["http://localhost:65111/callback"] });
-        serviceCollection.AddMcpAgentClientPreset(new McpAgentClientPreset { Id = "claude", Title = "Claude Desktop and claude.ai", RedirectUris = ["https://claude.ai/api/mcp/auth_callback"] });
-        serviceCollection.AddMcpAgentClientPreset(new McpAgentClientPreset { Id = "chatgpt", Title = "ChatGPT", RedirectUris = ["https://chatgpt.com/connector_platform_oauth_redirect"] });
-        serviceCollection.AddMcpAgentClientPreset(new McpAgentClientPreset { Id = "vscode", Title = "VS Code", RedirectUris = ["http://127.0.0.1:33418", "https://vscode.dev/redirect"] });
+        serviceCollection.AddMcpAgentClientPreset(new McpAgentClientPreset
+        {
+            Id = "claude-code",
+            Title = "Claude Code",
+            RedirectUris = ["http://localhost:65111/callback"],
+            ConnectSteps =
+            [
+                // Claude Code listens for the end of the sign-in on the port of its redirect URI
+                ConnectStep("MCP.SETUP.GUIDE.CLAUDE_CODE_RUN", "claude mcp add --transport http {server} {url} --client-id {clientId} --callback-port {callbackPort}"),
+                ConnectStep("MCP.SETUP.GUIDE.CLAUDE_CODE_SIGN_IN"),
+            ],
+        });
+        serviceCollection.AddMcpAgentClientPreset(new McpAgentClientPreset
+        {
+            Id = "claude",
+            Title = "Claude Desktop and claude.ai",
+            RedirectUris = ["https://claude.ai/api/mcp/auth_callback"],
+            ConnectSteps =
+            [
+                ConnectStep("MCP.SETUP.GUIDE.CLAUDE_OPEN"),
+                ConnectStep("MCP.SETUP.GUIDE.CLAUDE_NAME_URL"),
+                ConnectStep("MCP.SETUP.GUIDE.CLAUDE_CLIENT_ID"),
+                ConnectStep("MCP.SETUP.GUIDE.CLAUDE_CONNECT"),
+            ],
+        });
+        serviceCollection.AddMcpAgentClientPreset(new McpAgentClientPreset
+        {
+            Id = "chatgpt",
+            Title = "ChatGPT",
+            RedirectUris = ["https://chatgpt.com/connector_platform_oauth_redirect"],
+            ConnectSteps =
+            [
+                ConnectStep("MCP.SETUP.GUIDE.CHATGPT_OPEN"),
+                ConnectStep("MCP.SETUP.GUIDE.CHATGPT_URL"),
+                ConnectStep("MCP.SETUP.GUIDE.CHATGPT_SIGN_IN"),
+            ],
+        });
+        serviceCollection.AddMcpAgentClientPreset(new McpAgentClientPreset
+        {
+            Id = "vscode",
+            Title = "VS Code",
+            RedirectUris = ["http://127.0.0.1:33418", "https://vscode.dev/redirect"],
+            ConnectSteps =
+            [
+                ConnectStep("MCP.SETUP.GUIDE.VSCODE_ADD", """
+                    {
+                      "servers": {
+                        "{server}": {
+                          "type": "http",
+                          "url": "{url}"
+                        }
+                      }
+                    }
+                    """),
+                ConnectStep("MCP.SETUP.GUIDE.VSCODE_START"),
+            ],
+        });
+    }
+
+    private static McpAgentConnectStep ConnectStep(string text, string code = null)
+    {
+        return new McpAgentConnectStep { Text = text, Code = code };
     }
 
     public void PostInitialize(IApplicationBuilder appBuilder)

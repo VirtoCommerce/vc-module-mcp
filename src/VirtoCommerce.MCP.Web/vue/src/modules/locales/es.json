@@ -65,7 +65,7 @@
       "MISSING_ADDED": "Se agregaron a {role} los permisos que faltaban",
       "DELETE_ROLE": "Eliminar el rol",
       "DELETE_ROLE_NEEDS": "Requiere platform:security:roles:delete",
-      "CONFIRM_DELETE_ROLE": "¿Eliminar el rol {role}? Sus titulares ({count}) pierden los permisos del rol; un agente que ya inició sesión los conserva hasta que se renueve su token, en un máximo de 30 minutos.",
+      "CONFIRM_DELETE_ROLE": "¿Eliminar el rol {role}? Sus titulares ({count}) pierden los permisos del rol; un agente que ya inició sesión los conserva hasta que se renueve su token, como máximo durante la vigencia del token de acceso (30 minutos de forma predeterminada).",
       "ROLE_DELETED": "Se eliminó el rol {role}",
       "WHY": "Motivo",
       "CAN_BE_LIMITED": "Se puede limitar",

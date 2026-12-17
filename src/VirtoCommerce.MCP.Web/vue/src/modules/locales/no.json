@@ -65,7 +65,7 @@
       "MISSING_ADDED": "De manglende tillatelsene er lagt til i {role}",
       "DELETE_ROLE": "Slett rollen",
       "DELETE_ROLE_NEEDS": "Krever platform:security:roles:delete",
-      "CONFIRM_DELETE_ROLE": "Slette rollen {role}? Innehaverne ({count}) mister rollens tillatelser; en agent som allerede er pålogget, beholder dem til tokenet fornyes, innen 30 minutter.",
+      "CONFIRM_DELETE_ROLE": "Slette rollen {role}? Innehaverne ({count}) mister rollens tillatelser; en agent som allerede er pålogget, beholder dem til tokenet fornyes, innenfor tilgangstokenets levetid (30 minutter som standard).",
       "ROLE_DELETED": "Rollen {role} er slettet",
       "WHY": "Hvorfor",
       "CAN_BE_LIMITED": "Kan begrenses",

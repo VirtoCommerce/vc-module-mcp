@@ -47,9 +47,9 @@ public class McpReadinessCheck(
         var findings = new List<McpFinding>();
 
         findings.AddRange(GetEndpointFindings(result.Endpoints));
-        findings.AddRange(GetTokenResourceFindings(result.Endpoints));
+        findings.AddRange(GetTokenResourceFindings(result.Endpoints, context.ApplicationResources != null));
         findings.AddRange(GetPublicOriginFindings());
-        findings.AddRange(GetBackgroundJobsFindings());
+        findings.AddRange(await GetBackgroundJobsFindingsAsync());
 
         if (context.PlatformRoles != null)
         {
@@ -127,8 +127,9 @@ public class McpReadinessCheck(
         return [finding];
     }
 
-    // The fix gives the whole line Authorization:Resources needs: what it lists now and the endpoints it lacks.
-    protected virtual IList<McpFinding> GetTokenResourceFindings(IList<McpReadinessEndpoint> endpoints)
+    // The fix gives the whole line Authorization:Resources needs, what it lists now and the endpoints it lacks, to a user who
+    // may read the OAuth applications, where Security shows that list; another user gets the endpoints it lacks.
+    protected virtual IList<McpFinding> GetTokenResourceFindings(IList<McpReadinessEndpoint> endpoints, bool canReadApplications)
     {
         var missing = endpoints.Where(x => !x.IsTokenResource).ToList();
         if (missing.Count == 0)
@@ -136,11 +137,21 @@ public class McpReadinessCheck(
             return [];
         }
 
-        var resources = serverOptions.Value.Resources.Select(x => x.AbsoluteUri)
-            .Concat(missing.Select(x => x.Url))
-            .Distinct(StringComparer.Ordinal)
-            .Select(x => $"\"{x}\"");
-        var line = $"\"Resources\": [ {string.Join(", ", resources)} ]";
+        string fix;
+        if (canReadApplications)
+        {
+            var resources = serverOptions.Value.Resources.Select(x => x.AbsoluteUri)
+                .Concat(missing.Select(x => x.Url))
+                .Distinct(StringComparer.Ordinal)
+                .Select(x => $"\"{x}\"");
+            fix = $"In the Authorization section of appsettings.json, set \"Resources\": [ {string.Join(", ", resources)} ], then restart the platform.";
+        }
+        else
+        {
+            var endpointUrls = missing.Select(x => $"\"{x.Url}\"").Distinct(StringComparer.Ordinal);
+            fix = $"In the Authorization section of appsettings.json, add {string.Join(", ", endpointUrls)} to Resources, then restart the platform.";
+        }
+
         var result = new List<McpFinding>();
 
         foreach (var endpoint in missing)
@@ -148,7 +159,7 @@ public class McpReadinessCheck(
             var finding = CreateFinding(McpReadinessFindingIds.EndpointNotTokenResource, McpFindingSeverities.Critical, $"Tokens are not issued for {endpoint.Url}");
             finding.Why = "Agents cannot sign in to the endpoint: the sign-in fails with invalid_target, or the endpoint refuses the token.";
             finding.Evidence = "Authorization:Resources in appsettings.json does not list it.";
-            finding.Fix = $"In the Authorization section of appsettings.json, set {line}, then restart the platform.";
+            finding.Fix = fix;
             finding.Category = "configuration";
             finding.ObjectType = "endpoint";
             finding.ObjectId = endpoint.Url;
@@ -185,21 +196,26 @@ public class McpReadinessCheck(
         return result;
     }
 
-    // The job dispatcher's own test: without an IBackgroundJob service, a tool that starts a job refuses to run.
-    protected virtual IList<McpFinding> GetBackgroundJobsFindings()
+    // The job dispatcher's own test: without an IBackgroundJob service, a tool that starts a job refuses to run. A tool
+    // that is switched off reaches no agent, so it needs no background jobs.
+    protected virtual async Task<IList<McpFinding>> GetBackgroundJobsFindingsAsync()
     {
         if (serviceProvider.GetService<IBackgroundJob>() != null)
         {
             return [];
         }
 
-        var tools = scopeRegistry.Scopes
-            .SelectMany(toolCatalog.GetSessionTools)
-            .Where(x => x.Metadata.OfType<McpRequiresBackgroundJobsAttribute>().Any())
-            .Select(x => x.ProtocolTool.Name)
-            .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal)
-            .ToList();
+        var marked = new List<string>();
+
+        foreach (var scope in scopeRegistry.Scopes)
+        {
+            var disabled = await toolAvailabilityService.GetDisabledToolNamesAsync(new McpToolAvailabilityContext(scope.Name));
+            marked.AddRange(toolCatalog.GetSessionTools(scope)
+                .Where(x => x.Metadata.OfType<McpRequiresBackgroundJobsAttribute>().Any() && !McpToolAvailabilityService.IsDisabled(disabled, x.ProtocolTool.Name))
+                .Select(x => x.ProtocolTool.Name));
+        }
+
+        var tools = marked.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
 
         if (tools.Count == 0)
         {
@@ -277,8 +293,9 @@ public class McpReadinessCheck(
 
         foreach (var endpoint in endpoints.Where(x => !applicationResources.Contains(x.Url)))
         {
-            var finding = CreateFinding(McpReadinessFindingIds.NoOAuthApplication, McpFindingSeverities.Warning, $"No OAuth application lists {endpoint.Url}");
-            finding.Why = "Agents cannot sign in to it, other than the ones that register themselves where the endpoint allows them.";
+            var finding = CreateFinding(McpReadinessFindingIds.NoOAuthApplication, McpFindingSeverities.Warning, $"No public OAuth application lists {endpoint.Url}");
+            finding.Why = "Agents cannot sign in to it, other than the ones that register themselves where the endpoint allows them. " +
+                "An agent's application is public, with PKCE; a confidential application does not count.";
             finding.Fix = "Register the agents' applications for it.";
             finding.Screen = "Agent setup → OAuth applications";
             finding.Category = "applications";

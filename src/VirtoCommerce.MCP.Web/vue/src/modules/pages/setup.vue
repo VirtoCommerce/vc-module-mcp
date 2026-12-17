@@ -418,11 +418,12 @@
                 >
                   <ol class="mcp-setup__steps">
                     <li
-                      v-for="step in guide.steps"
-                      :key="step.key"
+                      v-for="(step, index) in guide.steps"
+                      :key="index"
                     >
                       <!-- the endpoint, the client id and the names to type are code, never translated -->
                       <i18n-t
+                        v-if="step.key"
                         :keypath="step.key"
                         tag="span"
                         scope="global"
@@ -474,6 +475,7 @@
                           <code>{{ VSCODE_FILE }}</code>
                         </template>
                       </i18n-t>
+                      <span v-else>{{ step.text }}</span>
                       <div
                         v-if="step.code"
                         class="mcp-setup__snippet"
@@ -483,9 +485,9 @@
                           size="icon-sm"
                           icon-size="s"
                           text
-                          :icon="copyIcon(step.key)"
+                          :icon="copyIcon(`step-${index}`)"
                           :aria-label="$t('COMPONENTS.CONTROLS.COPY_TO_CLIPBOARD')"
-                          @click="copy(step.key, step.code)"
+                          @click="copy(`step-${index}`, step.code)"
                         />
                       </div>
                     </li>
@@ -585,7 +587,7 @@ defineBlade({
   },
 });
 
-const { t } = useI18n({ useScope: "global" });
+const { t, te } = useI18n({ useScope: "global" });
 const { activeChildParam, openBlade, exposeToChildren } = useBlade();
 const { showConfirmation } = usePopup();
 
@@ -679,10 +681,18 @@ function applicationBlocker(client: McpSetupAgentClient) {
 const { run, isRunning, isWaiting } = useChanges(load);
 
 // Register: a new application of the agent kind for the endpoint. Add the endpoint: the stored application of the kind
-// with the endpoint added. The response is the saved application, with the client id to hand out.
+// with the endpoint added. The response is the saved application, with the client id to hand out. The platform replaces
+// the whole application with what it gets, so the payload is read again just before: a change made in Security since
+// the page loaded stays, and an agent kind registered meanwhile is not registered twice.
 function saveApplication(client: McpSetupAgentClient) {
   return run(clientKey(client), async () => {
-    const saved = await platformApi.saveApplication(client.payload!);
+    const current = (await mcpApi.getSetup()).agentClients.find(
+      (x) => x.presetId === client.presetId && x.endpoint.url === client.endpoint.url,
+    );
+    // done meanwhile: the reload shows it
+    if (!current?.payload || current.state !== client.state) return;
+
+    const saved = await platformApi.saveApplication(current.payload);
     notification.success(
       client.state === "not-registered"
         ? t("MCP.SETUP.REGISTERED", { agent: client.title, clientId: saved.clientId })
@@ -719,8 +729,10 @@ const VSCODE_FILE = ".vscode/mcp.json";
 const CLIENT_ID_PLACEHOLDER = "<client id>";
 
 interface GuideStep {
-  /** MCP.SETUP.GUIDE.*: the text, with the endpoint, the client id and the names to type in it as code */
-  key: string;
+  /** A translation key, such as MCP.SETUP.GUIDE.*: its text shows the endpoint, the client id and the names to type as code */
+  key?: string;
+  /** Or plain text, from a kind of agent a module or a solution adds: the endpoint and the client id are filled in */
+  text?: string;
   /** A command or a file to copy, under the text */
   code?: string;
 }
@@ -740,54 +752,35 @@ function toggleGuide(client: McpSetupAgentClient, event: Event) {
   guideShown.value = true;
 }
 
+// The kind's steps (McpAgentClientPreset.ConnectSteps) after what the row still needs, or the generic step for a kind that
+// brings none. A step's text is a translation key or, from a kind a module or a solution adds, plain text.
 function guideSteps(client: McpSetupAgentClient, clientId = CLIENT_ID_PLACEHOLDER): GuideStep[] {
   const url = client.endpoint.url;
   const first: GuideStep[] = [];
   if (client.state === "other-endpoint") first.push({ key: "MCP.SETUP.GUIDE.ADD_ENDPOINT_FIRST" });
   if (client.state === "not-registered") first.push({ key: "MCP.SETUP.GUIDE.REGISTER_FIRST" });
+  if (!client.connectSteps.length) return [...first, { key: "MCP.SETUP.GUIDE.OTHER" }];
 
-  switch (client.presetId) {
-    case "claude-code": {
-      // Claude Code listens for the end of the sign-in on the port of its redirect URI, http://localhost:65111/callback
-      const port = new URL(client.redirectUris[0]).port;
-      const callbackPort = port ? ` --callback-port ${port}` : "";
-      return [
-        ...first,
-        {
-          key: "MCP.SETUP.GUIDE.CLAUDE_CODE_RUN",
-          code: `claude mcp add --transport http ${SERVER_NAME} ${url} --client-id ${clientId}${callbackPort}`,
-        },
-        { key: "MCP.SETUP.GUIDE.CLAUDE_CODE_SIGN_IN" },
-      ];
-    }
-    case "claude":
-      return [
-        ...first,
-        { key: "MCP.SETUP.GUIDE.CLAUDE_OPEN" },
-        { key: "MCP.SETUP.GUIDE.CLAUDE_NAME_URL" },
-        { key: "MCP.SETUP.GUIDE.CLAUDE_CLIENT_ID" },
-        { key: "MCP.SETUP.GUIDE.CLAUDE_CONNECT" },
-      ];
-    case "chatgpt":
-      return [
-        ...first,
-        { key: "MCP.SETUP.GUIDE.CHATGPT_OPEN" },
-        { key: "MCP.SETUP.GUIDE.CHATGPT_URL" },
-        { key: "MCP.SETUP.GUIDE.CHATGPT_SIGN_IN" },
-      ];
-    case "vscode":
-      return [
-        ...first,
-        {
-          key: "MCP.SETUP.GUIDE.VSCODE_ADD",
-          code: JSON.stringify({ servers: { [SERVER_NAME]: { type: "http", url } } }, null, 2),
-        },
-        { key: "MCP.SETUP.GUIDE.VSCODE_START" },
-      ];
-    // a kind of agent a module or a solution adds
-    default:
-      return [...first, { key: "MCP.SETUP.GUIDE.OTHER" }];
-  }
+  const textValues = { url, clientId, redirectUris: client.redirectUris.join(", ") };
+  const codeValues = { url, clientId, callbackPort: callbackPort(client), server: SERVER_NAME };
+  return [
+    ...first,
+    ...client.connectSteps.map((step) => ({
+      ...(te(step.text) ? { key: step.text } : { text: fillIn(step.text, textValues) }),
+      code: step.code ? fillIn(step.code, codeValues) : undefined,
+    })),
+  ];
+}
+
+// The port an agent such as Claude Code listens on for the end of the sign-in: of its first redirect URI
+function callbackPort(client: McpSetupAgentClient) {
+  const uri = client.redirectUris[0];
+  return uri ? new URL(uri).port : "";
+}
+
+// Fills in the {names} a step names; a name it does not know stays as it is
+function fillIn(template: string, values: Record<string, string>) {
+  return template.replace(/\r\n/g, "\n").replace(/\{(\w+)\}/g, (match, name: string) => values[name] ?? match);
 }
 
 const guide = computed(() => {

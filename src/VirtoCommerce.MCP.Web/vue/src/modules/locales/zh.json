@@ -65,7 +65,7 @@
       "MISSING_ADDED": "已将缺少的权限添加到 {role}",
       "DELETE_ROLE": "删除角色",
       "DELETE_ROLE_NEEDS": "需要 platform:security:roles:delete",
-      "CONFIRM_DELETE_ROLE": "删除角色 {role}？其持有者（{count} 人）将失去该角色的权限；已登录的代理会保留这些权限，直到其令牌续订，最长 30 分钟。",
+      "CONFIRM_DELETE_ROLE": "删除角色 {role}？其持有者（{count} 人）将失去该角色的权限；已登录的代理会保留这些权限，直到其令牌续订，最长为访问令牌的有效期（默认 30 分钟）。",
       "ROLE_DELETED": "已删除角色 {role}",
       "WHY": "原因",
       "CAN_BE_LIMITED": "可限制",

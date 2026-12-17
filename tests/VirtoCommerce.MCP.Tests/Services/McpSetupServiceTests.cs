@@ -74,6 +74,7 @@ public class McpSetupServiceTests
         new OAuthResource { Uri = "https://admin.example.com/api", Title = "API", Kind = "api" },
     ];
     private readonly List<Role> _platformRoles = [];
+    private readonly HashSet<string> _disabledTools = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, int> _holders = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, int> _lockedHolders = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(string Id, OpenIddictApplicationDescriptor Descriptor, bool SelfRegistered)> _applications = [];
@@ -92,7 +93,7 @@ public class McpSetupServiceTests
     {
         _roleSearch.Setup(x => x.SearchRolesAsync(It.IsAny<RoleSearchCriteria>())).ReturnsAsync((RoleSearchCriteria criteria) => new RoleSearchResult
         {
-            Results = criteria.Skip > 0 ? [] : _platformRoles.Select(x => new Role { Id = x.Id, Name = x.Name }).ToList(),
+            Results = _platformRoles.Skip(criteria.Skip).Take(criteria.Take).Select(x => new Role { Id = x.Id, Name = x.Name }).ToList(),
             TotalCount = _platformRoles.Count,
         });
         _applicationManager.Setup(x => x.ListAsync(It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()))
@@ -136,6 +137,26 @@ public class McpSetupServiceTests
         Assert.Equal(("Item manager", "Manages items."), (first.Name, first.Description));
         Assert.Equal([AccessPermission, FixtureTools.ReadPermission, FixtureTools.UpdatePermission], first.Permissions.Select(x => x.Name));
         Assert.All(first.Permissions, x => Assert.Empty(x.AssignedScopes));
+    }
+
+    // The platform's roles come a page at a time: a role past the first page covers the declared one all the same.
+    [Fact]
+    public async Task GetSetup_Should_ReadThePlatformsRoles_PastTheFirstPage()
+    {
+        // Arrange
+        for (var i = 0; i < 150; i++)
+        {
+            _platformRoles.Add(PlatformRole($"other-{i}", $"Other role {i:D3}", "other:read"));
+        }
+
+        _platformRoles.Add(PlatformRole("role-1", "Everything about items", AccessPermission, FixtureTools.ReadPermission, FixtureTools.UpdatePermission));
+
+        // Act
+        var role = (await GetSetupAsync()).Roles.Single();
+
+        // Assert
+        Assert.Equal(McpSetupRoleStates.Covered, role.State);
+        Assert.Equal("role-1", Assert.Single(role.PlatformRoles).Id);
     }
 
     [Fact]
@@ -248,6 +269,19 @@ public class McpSetupServiceTests
         Assert.Equal((true, false), (rights.CanUpdateApplications, rights.CanRegisterApplications));
     }
 
+    // Registering takes both rights, to create applications and to change them, as the platform's endpoint checks both.
+    [Theory]
+    [InlineData(false, PlatformPermissions.SecurityOAuthApplicationsCreate)]
+    [InlineData(true, PlatformPermissions.SecurityOAuthApplicationsCreate, PlatformPermissions.SecurityOAuthApplicationsUpdate)]
+    public async Task GetSetup_Should_LetRegister_AUserWhoMayCreateAndChangeApplications(bool canRegister, params string[] permissions)
+    {
+        // Act
+        var rights = (await GetSetupAsync(McpTestUser.WithPermissions("app-admin", permissions))).Rights;
+
+        // Assert
+        Assert.Equal(canRegister, rights.CanRegisterApplications);
+    }
+
     // A role that holds its scope's approval permission is the approvers' own role; the others are not.
     [Fact]
     public async Task GetSetup_Should_SayWhichRolesApproveTheScopesChanges()
@@ -282,6 +316,22 @@ public class McpSetupServiceTests
         Assert.Equal(
             [("Item manager", McpSetupRoleStates.Covered), ("Alpha manager", McpSetupRoleStates.Missing), ("Zeta manager", McpSetupRoleStates.Missing)],
             roles.Select(x => (x.Name, x.State)));
+    }
+
+    // How to connect: each row carries its kind's steps, which the screen shows, and a kind without steps none.
+    [Fact]
+    public async Task GetSetup_Should_GiveEachAgentRow_ItsKindsConnectSteps()
+    {
+        // Arrange
+        _presets[0].ConnectSteps = [new McpAgentConnectStep { Text = "Run:", Code = "connect {url} {clientId}" }];
+
+        // Act
+        var setup = await GetSetupAsync();
+
+        // Assert
+        var step = Assert.Single(setup.AgentClients.First(x => x.PresetId == "claude-code").ConnectSteps);
+        Assert.Equal(("Run:", "connect {url} {clientId}"), (step.Text, step.Code));
+        Assert.All(setup.AgentClients.Where(x => x.PresetId != "claude-code"), x => Assert.Empty(x.ConnectSteps));
     }
 
     [Fact]
@@ -444,6 +494,23 @@ public class McpSetupServiceTests
         Assert.Equal(["delete_item", "generate_codes", "pause_item"], scope.Tools);
     }
 
+    // A tool a role opens stays the role's while it is switched off: the role lists it apart, and it is no tool without role.
+    [Fact]
+    public async Task GetSetup_Should_KeepASwitchedOffTool_WithTheRoleThatOpensIt()
+    {
+        // Arrange
+        _disabledTools.Add("pause_item");
+
+        // Act
+        var setup = await GetSetupAsync();
+
+        // Assert
+        var role = setup.Roles.Single();
+        Assert.Equal(["pause_item"], role.SwitchedOffTools);
+        Assert.DoesNotContain("pause_item", role.Tools);
+        Assert.DoesNotContain("pause_item", setup.ToolsWithoutRole.SelectMany(x => x.Tools));
+    }
+
     // A tool every signed-in user may call needs no role: with no role declared, the tools without role are the ones that
     // need a permission ([McpPermission], or [Authorize] with a policy).
     [Fact]
@@ -530,7 +597,7 @@ public class McpSetupServiceTests
 
         var toolCatalog = new McpToolCatalog(provider.GetServices<McpServerTool>(), []);
         var availability = new Mock<IMcpToolAvailabilityService>();
-        availability.Setup(x => x.GetDisabledToolNamesAsync(It.IsAny<McpToolAvailabilityContext>())).ReturnsAsync((IReadOnlySet<string>)new HashSet<string>());
+        availability.Setup(x => x.GetDisabledToolNamesAsync(It.IsAny<McpToolAvailabilityContext>())).ReturnsAsync(() => _disabledTools);
         var toolList = new McpToolListService(toolCatalog, availability.Object,
             new McpToolAuthorizationService(provider.GetRequiredService<IAuthorizationPolicyProvider>(), authorizationService));
 
@@ -593,7 +660,7 @@ public class McpSetupServiceTests
         return new McpRole { Id = id, ModuleId = "Fixture.Items", Name = name, Permissions = [new McpRolePermission { Name = id + ":read" }] };
     }
 
-    private static IList<string> HeldRights(McpSetupRights rights)
+    private static List<string> HeldRights(McpSetupRights rights)
     {
         return typeof(McpSetupRights).GetProperties().Where(x => (bool)x.GetValue(rights)).Select(x => x.Name).ToList();
     }

@@ -65,7 +65,7 @@
       "MISSING_ADDED": "Puuttuvat luvat lisättiin rooliin {role}",
       "DELETE_ROLE": "Poista rooli",
       "DELETE_ROLE_NEEDS": "Vaatii luvan platform:security:roles:delete",
-      "CONFIRM_DELETE_ROLE": "Poistetaanko rooli {role}? Sen haltijat ({count}) menettävät sen luvat; jo kirjautunut agentti säilyttää ne, kunnes sen token uusitaan, enintään 30 minuutin kuluessa.",
+      "CONFIRM_DELETE_ROLE": "Poistetaanko rooli {role}? Sen haltijat ({count}) menettävät sen luvat; jo kirjautunut agentti säilyttää ne, kunnes sen token uusitaan, viimeistään käyttöoikeustunnuksen voimassaolon päättyessä (oletuksena 30 minuuttia).",
       "ROLE_DELETED": "Rooli {role} poistettiin",
       "WHY": "Syy",
       "CAN_BE_LIMITED": "Voidaan rajata",

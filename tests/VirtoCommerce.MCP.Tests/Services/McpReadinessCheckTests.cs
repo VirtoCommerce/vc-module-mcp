@@ -130,6 +130,25 @@ public class McpReadinessCheckTests
         Assert.Contains("\"Resources\": [ \"https://admin.example.com/api\", \"https://admin.example.com/admin/mcp\" ]", finding.Fix);
     }
 
+    // Security shows what Authorization:Resources lists only to a user who may read the OAuth applications: another user
+    // gets the endpoints to add, not the whole line.
+    [Fact]
+    public async Task Check_Should_GiveTheEndpointsToAdd_ToAUserWhoMayNotReadTheApplications()
+    {
+        // Arrange
+        _tokenResources.Clear();
+        _tokenResources.Add(new Uri("https://admin.example.com/api"));
+        _context.ApplicationResources = null;
+
+        // Act
+        var readiness = await CheckAsync();
+
+        // Assert
+        var finding = Assert.Single(readiness.Findings, x => x.Id == McpReadinessFindingIds.EndpointNotTokenResource);
+        Assert.Contains($"add \"{Endpoint}\" to Resources", finding.Fix);
+        Assert.DoesNotContain("https://admin.example.com/api", finding.Fix);
+    }
+
     [Fact]
     public async Task Check_Should_ReportAScopeWithoutPublicOrigin_OutsideDevelopment()
     {
@@ -163,6 +182,24 @@ public class McpReadinessCheckTests
         var finding = Assert.Single(readiness.Findings, x => x.Id == McpReadinessFindingIds.BackgroundJobsMissing);
         Assert.Equal((McpFindingSeverities.Critical, "Tools that start background jobs: export_items."), (finding.Severity, finding.Evidence));
         Assert.False(readiness.Ready);
+    }
+
+    // A tool that is switched off, by itself or with its whole scope, reaches no agent, so it needs no background jobs.
+    [Fact]
+    public async Task Check_Should_NotReportMissingBackgroundJobs_WhenTheToolsThatStartJobsAreSwitchedOff()
+    {
+        // Arrange
+        _backgroundJobs = false;
+        _disabledTools[McpScopes.Admin] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "EXPORT_ITEMS" };
+        var toolOff = await CheckAsync();
+        _disabledTools[McpScopes.Admin] = new HashSet<string> { McpToolAvailabilityService.AllTools };
+
+        // Act
+        var scopeOff = await CheckAsync();
+
+        // Assert
+        Assert.DoesNotContain(toolOff.Findings, x => x.Id == McpReadinessFindingIds.BackgroundJobsMissing);
+        Assert.DoesNotContain(scopeOff.Findings, x => x.Id == McpReadinessFindingIds.BackgroundJobsMissing);
     }
 
     [Fact]
