@@ -20,6 +20,6 @@ public class McpRole
     // The scope where the people of the role connect their agents: Agent setup lists the tools the role opens there.
     public string ScopeName { get; set; } = McpScopes.Admin;
 
-    // The declaring module's own permissions. Agent setup finds a platform role made for this one by them.
+    // The declaring module's own permissions. Agent setup finds a platform role made for this one by them, or by its name.
     public IList<McpRolePermission> Permissions { get; set; } = [];
 }

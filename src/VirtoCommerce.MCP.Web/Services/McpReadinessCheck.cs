@@ -240,44 +240,64 @@ public class McpReadinessCheck(
         {
             if (role.State == McpSetupRoleStates.Missing)
             {
-                result.Add(CreateRoleFinding(role, McpReadinessFindingIds.RoleMissing,
-                    $"No platform role holds the permissions of {role.Name}",
-                    "Nobody can be given this work's permissions in one step.",
-                    evidence: null,
-                    "Create it with Create the missing roles.",
-                    "Agent setup → Roles"));
+                result.Add(GetMissingRoleFinding(role));
             }
             else if (role.State == McpSetupRoleStates.Incomplete)
             {
-                var incomplete = role.PlatformRoles.Where(x => !x.Covers).ToList();
-                var names = incomplete.Select(x => x.Name).ToList();
-                result.Add(CreateRoleFinding(role, McpReadinessFindingIds.RoleIncomplete,
-                    HasTheDeclaredName(names, role)
-                        ? $"{role.Name} lacks some of its permissions"
-                        : $"{string.Join(", ", names)}, made for {role.Name}, lacks some of its permissions",
-                    "Some of the toolset's tools or parts stay closed to its people.",
-                    $"Missing: {string.Join(", ", incomplete.SelectMany(x => x.MissingPermissions).Distinct(StringComparer.OrdinalIgnoreCase))}.",
-                    "Open the role and add the missing permissions.",
-                    $"Agent setup → {role.Name}"));
+                result.Add(GetIncompleteRoleFinding(role));
             }
             else if (role.State == McpSetupRoleStates.Covered && role.PlatformRoles.Where(x => x.Covers).Sum(x => x.HolderCount) == 0)
             {
-                var covering = role.PlatformRoles.Where(x => x.Covers).Select(x => x.Name).ToList();
-                // An approver reviews the agents' changes in the back office, with the toolset's role: no work through an agent
-                result.Add(CreateRoleFinding(role, McpReadinessFindingIds.RoleNotHeld,
-                    HasTheDeclaredName(covering, role)
-                        ? $"Nobody holds {role.Name}"
-                        : $"Nobody holds {string.Join(", ", covering)}, which covers {role.Name}",
-                    role.IsApprover ? "Nobody approves the agents' changes with this role yet." : "Nobody does this work through an agent yet.",
-                    evidence: null,
-                    role.IsApprover
-                        ? "Give it, with the toolset's role, to the people who review the agents' changes."
-                        : "Give the role to the people who do this work.",
-                    "Security → Users"));
+                result.Add(GetNotHeldRoleFinding(role));
             }
         }
 
         return result;
+    }
+
+    // No platform role covers the declared role or was made for it
+    protected virtual McpFinding GetMissingRoleFinding(McpSetupRole role)
+    {
+        return CreateRoleFinding(role, McpReadinessFindingIds.RoleMissing,
+            $"No platform role holds the permissions of {role.Name}",
+            "Nobody can be given this work's permissions in one step.",
+            evidence: null,
+            "Create it with Create the missing roles.",
+            "Agent setup → Roles");
+    }
+
+    // The platform roles made for the declared role lack some of its permissions
+    protected virtual McpFinding GetIncompleteRoleFinding(McpSetupRole role)
+    {
+        var incomplete = role.PlatformRoles.Where(x => !x.Covers).ToList();
+        var names = incomplete.Select(x => x.Name).ToList();
+
+        return CreateRoleFinding(role, McpReadinessFindingIds.RoleIncomplete,
+            HasTheDeclaredName(names, role)
+                ? $"{role.Name} lacks some of its permissions"
+                : $"{string.Join(", ", names)}, made for {role.Name}, lacks some of its permissions",
+            "Some of the toolset's tools or parts stay closed to its people.",
+            $"Missing: {string.Join(", ", incomplete.SelectMany(x => x.MissingPermissions).Distinct(StringComparer.OrdinalIgnoreCase))}.",
+            "Open the role and add the missing permissions.",
+            $"Agent setup → {role.Name}");
+    }
+
+    // Nobody holds the platform roles that cover the declared role. An approver reviews the agents' changes in the back
+    // office, with the toolset's role: no work through an agent.
+    protected virtual McpFinding GetNotHeldRoleFinding(McpSetupRole role)
+    {
+        var covering = role.PlatformRoles.Where(x => x.Covers).Select(x => x.Name).ToList();
+
+        return CreateRoleFinding(role, McpReadinessFindingIds.RoleNotHeld,
+            HasTheDeclaredName(covering, role)
+                ? $"Nobody holds {role.Name}"
+                : $"Nobody holds {string.Join(", ", covering)}, which covers {role.Name}",
+            role.IsApprover ? "Nobody approves the agents' changes with this role yet." : "Nobody does this work through an agent yet.",
+            evidence: null,
+            role.IsApprover
+                ? "Give it, with the toolset's role, to the people who review the agents' changes."
+                : "Give the role to the people who do this work.",
+            "Security → Users");
     }
 
     // One platform role under the declared name, the one Agent setup creates it under, is named once
