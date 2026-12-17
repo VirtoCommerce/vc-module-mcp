@@ -165,7 +165,13 @@
                   class="mcp-setup-role__permission-name"
                   role="cell"
                 >
-                  <code>{{ permission.name }}</code>
+                  <code
+                    ><template
+                      v-for="(part, index) in wrapParts(permission.name)"
+                      :key="index"
+                      ><wbr v-if="index > 0" />{{ part }}</template
+                    ></code
+                  >
                   <span
                     v-if="permission.canBeLimited"
                     class="mcp-setup-role__tag"
@@ -178,7 +184,15 @@
                     >{{ $t("MCP.SETUP.UNKNOWN") }}</span
                   >
                 </div>
-                <span role="cell">{{ permission.moduleId ?? $t("MCP.SETUP.PLATFORM") }}</span>
+                <span
+                  class="mcp-setup-role__module"
+                  role="cell"
+                  ><template
+                    v-for="(part, index) in wrapParts(permission.moduleId ?? $t('MCP.SETUP.PLATFORM'))"
+                    :key="index"
+                    ><wbr v-if="index > 0" />{{ part }}</template
+                  ></span
+                >
                 <span
                   class="mcp-setup-role__reason"
                   role="cell"
@@ -262,6 +276,10 @@ const { param, callParent } = useBlade();
 const { showConfirmation } = usePopup();
 
 const role = computed(() => agentSetup.value?.roles.find((x) => x.id === param.value));
+
+// A permission or a module's id may wrap only after a colon or a dot (catalog:products: | create, VirtoCommerce. | Catalog),
+// so a narrow column does not cut a word
+const wrapParts = (id: string) => id.split(/(?<=[:.])/);
 
 // The change to a platform role: one runs at a time, its button shows the progress and the others wait
 type RoleChange = "add" | "delete";
@@ -397,7 +415,7 @@ async function deleteRole(platformRole: McpSetupPlatformRole) {
 
   &__permission {
     display: grid;
-    grid-template-columns: minmax(160px, 1.3fr) minmax(0, 1fr) minmax(0, 2fr);
+    grid-template-columns: minmax(160px, 1.3fr) minmax(min-content, 1fr) minmax(0, 2fr);
     gap: 12px;
     padding: 10px 12px;
     border-top: 1px solid var(--neutrals-200);
@@ -419,6 +437,13 @@ async function deleteRole(platformRole: McpSetupPlatformRole) {
     &--unknown {
       opacity: 0.55;
     }
+  }
+
+  // an id wraps where wrapParts lets it, and inside a word only when one part is wider than its column
+  &__module,
+  &__permission-name code {
+    word-break: normal;
+    overflow-wrap: break-word;
   }
 
   &__permission-name {
