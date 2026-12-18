@@ -16,7 +16,6 @@ using VirtoCommerce.MCP.Core.Extensions;
 using VirtoCommerce.MCP.Core.Models;
 using VirtoCommerce.MCP.Core.Services;
 using VirtoCommerce.MCP.MarketingSample.Data;
-using VirtoCommerce.MCP.MarketingSample.Jobs;
 using VirtoCommerce.MCP.MarketingSample.Services;
 
 namespace VirtoCommerce.MCP.MarketingSample.Tools;
@@ -30,7 +29,7 @@ namespace VirtoCommerce.MCP.MarketingSample.Tools;
 public class ContentTools(
     ContentDemoStore content,
     MarketingDemoStore marketing,
-    IMcpJobDispatcher jobDispatcher)
+    MarketingAccess access)
 {
     private const string Everyone = "everyone";
 
@@ -47,7 +46,7 @@ public class ContentTools(
         [Description("Store id.")] string store_id,
         [Description("Date, yyyy-MM-dd. Defaults to today.")] DateTime? date = null)
     {
-        var store = GetStore(context.User, MarketingSampleConstants.ContentReadPermission, store_id);
+        var store = access.GetStore(context.User, MarketingSampleConstants.ContentReadPermission, store_id);
         var day = date ?? content.Now;
         var publications = content.GetPublications(store.Id);
 
@@ -77,7 +76,7 @@ public class ContentTools(
     [Description("The placeholders of a store: name, page and what they are for.")]
     public object ListContentPlaceholders(RequestContext<CallToolRequestParams> context, [Description("Store id.")] string store_id)
     {
-        var store = GetStore(context.User, MarketingSampleConstants.ContentReadPermission, store_id);
+        var store = access.GetStore(context.User, MarketingSampleConstants.ContentReadPermission, store_id);
 
         return new
         {
@@ -139,7 +138,7 @@ public class ContentTools(
         var to = today.AddDays(Math.Clamp(days, 1, 120));
         var stores = string.IsNullOrEmpty(store_id)
             ? GetStores(context.User, MarketingSampleConstants.ContentReadPermission)
-            : [GetStore(context.User, MarketingSampleConstants.ContentReadPermission, store_id)];
+            : [access.GetStore(context.User, MarketingSampleConstants.ContentReadPermission, store_id)];
         var findings = new List<object>();
 
         foreach (var storeId in stores.Select(store => store.Id))
@@ -169,7 +168,7 @@ public class ContentTools(
         [Description("Segment of the customer, for example vip. Omit it for a customer without a segment.")] string segment_id = null,
         [Description("Date, yyyy-MM-dd. Defaults to today.")] DateTime? date = null)
     {
-        var store = GetStore(context.User, MarketingSampleConstants.ContentReadPermission, store_id);
+        var store = access.GetStore(context.User, MarketingSampleConstants.ContentReadPermission, store_id);
         var slot = content.GetPlaceholder(store.Id, placeholder) ?? throw new McpException($"Store {store.Id} has no placeholder '{placeholder}'. Use list_content_placeholders.");
         var day = date ?? content.Now;
 
@@ -313,7 +312,7 @@ public class ContentTools(
         [Description("Higher wins when publications overlap. Defaults to 10.")] int priority = 10,
         bool dryRun = false)
     {
-        var store = GetStore(context.User, MarketingSampleConstants.ContentUpdatePermission, store_id);
+        var store = access.GetStore(context.User, MarketingSampleConstants.ContentUpdatePermission, store_id);
         var item = content.GetItem(item_id) ?? throw new McpException($"Content item '{item_id}' was not found. Use search_content_items.");
         var slot = content.GetPlaceholder(store.Id, placeholder) ?? throw new McpException($"Store {store.Id} has no placeholder '{placeholder}'. Use list_content_placeholders.");
 
@@ -388,45 +387,6 @@ public class ContentTools(
         }
 
         return preview;
-    }
-
-    [McpServerTool(Name = "clone_content_campaign", ReadOnly = false, Destructive = false, Idempotent = false)]
-    [McpPermission(MarketingSampleConstants.ContentUpdatePermission)]
-    [Description("Copy publications to another store, shifted in time, matching placeholders by name: 'the same Black Friday banners " +
-        "for the Fashion store, a week later'. Runs as a background job; call it with dryRun first to see what maps where.")]
-    public async Task<object> CloneContentCampaign(
-        RequestContext<CallToolRequestParams> context,
-        [Description("Publication ids to copy.")] string[] publication_ids,
-        [Description("Store to copy to.")] string target_store_id,
-        [Description("Days to move the dates by. Defaults to 0.")] int shift_days = 0,
-        bool dryRun = false)
-    {
-        var target = GetStore(context.User, MarketingSampleConstants.ContentUpdatePermission, target_store_id);
-        var plan = (publication_ids ?? [])
-            .Select(id => GetReadablePublication(context.User, id))
-            .Select(x => new
-            {
-                publication_id = x.Id,
-                item = content.GetItem(x.ItemId)?.Name,
-                placeholder = x.Placeholder,
-                copied = content.GetPlaceholder(target.Id, x.Placeholder) != null,
-                note = content.GetPlaceholder(target.Id, x.Placeholder) == null ? $"store {target.Id} has no placeholder '{x.Placeholder}'; skipped" : $"{x.StartDate.AddDays(shift_days):yyyy-MM-dd} to {x.EndDate.AddDays(shift_days):yyyy-MM-dd}",
-            })
-            .ToList();
-
-        if (plan.Count == 0)
-        {
-            throw new McpException("Pass at least one publication id.");
-        }
-
-        if (dryRun)
-        {
-            return new { dry_run = true, target_store_id = target.Id, shift_days, publications = plan };
-        }
-
-        return await jobDispatcher.EnqueueAsync<CloneContentCampaignJob>(context,
-            new CloneContentCampaignPayload { PublicationIds = publication_ids, TargetStoreId = target.Id, ShiftDays = shift_days },
-            new McpJobRequest { Title = $"Copy {plan.Count(x => x.copied)} publications to {target.Id}", TotalCount = plan.Count, Preview = plan });
     }
 
     // Approval condition of publish_content and reschedule_publication: only a window that is live today needs a second person.
@@ -617,20 +577,6 @@ public class ContentTools(
         }
     }
 
-    private DemoStore GetStore(string storeId)
-    {
-        return marketing.GetStore(storeId) ?? throw new McpException($"Store '{storeId}' was not found. Stores: {string.Join(", ", marketing.GetStores().Select(x => x.Id))}.");
-    }
-
-    // A store the permission covers for the user
-    private DemoStore GetStore(ClaimsPrincipal user, string permission, string storeId)
-    {
-        var store = GetStore(storeId);
-        MarketingAccess.EnsureAllowed(user, permission, store.Id);
-
-        return store;
-    }
-
     // The stores the permission covers for the user
     private List<DemoStore> GetStores(ClaimsPrincipal user, string permission)
     {
@@ -644,15 +590,6 @@ public class ContentTools(
     {
         var publication = content.GetPublication(publicationId) ?? throw new McpException($"Publication '{publicationId}' was not found.");
         MarketingAccess.EnsureAllowed(user, MarketingSampleConstants.ContentUpdatePermission, publication.StoreId);
-
-        return publication;
-    }
-
-    // A publication of a store the user may read content in
-    private DemoPublication GetReadablePublication(ClaimsPrincipal user, string publicationId)
-    {
-        var publication = content.GetPublication(publicationId) ?? throw new McpException($"Publication '{publicationId}' was not found.");
-        MarketingAccess.EnsureAllowed(user, MarketingSampleConstants.ContentReadPermission, publication.StoreId);
 
         return publication;
     }

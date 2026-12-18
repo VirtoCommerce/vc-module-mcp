@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
@@ -40,6 +41,17 @@ public class McpToolAuthorizationService(
         var result = await authorizationService.AuthorizeAsync(user ?? new ClaimsPrincipal(new ClaimsIdentity()), resource: null, policy);
 
         return result.Succeeded;
+    }
+
+    // Whether tools/list shows the user a tool the scope serves (McpScopeSessionConfigurator.IsVisible): an approver-only
+    // tool shows to approvers only, and the user has the tool's permissions. The list filter and Agent setup both use it,
+    // so the screen shows what an agent sees.
+    public virtual async Task<bool> IsListedAsync(ClaimsPrincipal user, McpServerTool tool, bool isApprover)
+    {
+        ArgumentNullException.ThrowIfNull(tool);
+
+        return (isApprover || !tool.Metadata.OfType<McpApproverOnlyAttribute>().Any()) &&
+               await IsAuthorizedAsync(user, tool);
     }
 
     // An approver of the scope: a user with its ApprovalPermission.

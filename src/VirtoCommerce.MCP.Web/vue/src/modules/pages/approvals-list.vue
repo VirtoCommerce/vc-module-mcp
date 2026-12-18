@@ -221,9 +221,11 @@ exposeToChildren({ reload: () => load() });
     font-weight: 600;
   }
 
+  // as a setting's key in Settings, in the shell's code font
   &__tool-name {
-    color: var(--neutrals-500);
-    font-size: 12px;
+    color: var(--neutrals-400);
+    font-size: 11px;
+    word-break: break-all;
   }
 }
 </style>

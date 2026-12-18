@@ -89,10 +89,12 @@ defineProps<{ preview: ChangePreview; done?: boolean }>();
     gap: 8px;
   }
 
+  // as a setting's description in Settings
   &__label,
   &__muted {
     color: var(--neutrals-500);
     font-size: 13px;
+    line-height: 1.45;
   }
 
   &__object-name {
@@ -124,12 +126,10 @@ defineProps<{ preview: ChangePreview; done?: boolean }>();
       border-top: none;
     }
 
+    // as the shell's table headers
     &--head {
       background: var(--neutrals-50);
-      color: var(--neutrals-500);
-      font-size: 12px;
       font-weight: 600;
-      text-transform: uppercase;
     }
   }
 

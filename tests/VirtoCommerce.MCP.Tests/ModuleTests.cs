@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -8,6 +10,7 @@ using ModelContextProtocol.Server;
 using VirtoCommerce.MCP.Core;
 using VirtoCommerce.MCP.Core.Extensions;
 using VirtoCommerce.MCP.Core.Models;
+using VirtoCommerce.MCP.Core.Roles;
 using VirtoCommerce.MCP.Core.Services;
 using VirtoCommerce.MCP.Web;
 using VirtoCommerce.MCP.Web.Filters;
@@ -27,6 +30,9 @@ public class ModuleTests
     [InlineData(typeof(IMcpLinkResolver), ServiceLifetime.Transient)]
     [InlineData(typeof(IMcpJsonShortener), ServiceLifetime.Transient)]
     [InlineData(typeof(IMcpUserPrincipalFactory), ServiceLifetime.Transient)]
+    [InlineData(typeof(IMcpRoleAssembler), ServiceLifetime.Transient)]
+    [InlineData(typeof(McpToolListService), ServiceLifetime.Transient)]
+    [InlineData(typeof(McpSetupService), ServiceLifetime.Transient)]
     public void Initialize_Should_RegisterServicesWithTheExpectedLifetime(Type serviceType, ServiceLifetime lifetime)
     {
         // Act
@@ -48,6 +54,67 @@ public class ModuleTests
         // Assert
         Assert.Contains(ModuleConstants.ToolNames.SearchSettings, names);
         Assert.Contains(ModuleConstants.ToolNames.ExplainSetting, names);
+    }
+
+    // The people who approve agents' changes get mcp:approve alone; an approver also holds the toolset's own role.
+    [Fact]
+    public void Initialize_Should_DeclareTheAgentApprover_WithTheApprovePermissionAlone()
+    {
+        // Arrange
+        using var serviceProvider = Initialize().BuildServiceProvider();
+
+        // Act
+        var role = serviceProvider.GetRequiredService<IMcpRoleAssembler>().GetRole(ModuleConstants.Roles.AgentApprover);
+
+        // Assert
+        Assert.Equal("Agent approver", role.Role.Name);
+        Assert.Equal(ModuleConstants.ModuleId, role.Role.ModuleId);
+        Assert.Equal(McpScopes.Admin, role.Role.ScopeName);
+        Assert.Equal([ModuleConstants.Security.Permissions.Approve], role.GetPermissionNames());
+        Assert.False(string.IsNullOrWhiteSpace(role.Role.Description));
+        Assert.False(string.IsNullOrWhiteSpace(role.Permissions.Single().Reason));
+    }
+
+    // The kinds of agents Agent setup registers OAuth applications for, with the README's redirect URIs.
+    [Fact]
+    public void Initialize_Should_RegisterTheFourAgentKinds()
+    {
+        // Act
+        var presets = Initialize()
+            .Where(x => x.ServiceType == typeof(McpAgentClientPreset))
+            .Select(x => (McpAgentClientPreset)x.ImplementationInstance)
+            .ToList();
+
+        // Assert
+        Assert.Equal(["claude-code", "claude", "chatgpt", "vscode"], presets.Select(x => x.Id));
+        Assert.Equal(["http://localhost:65111/callback"], presets[0].RedirectUris);
+        Assert.Equal(["https://claude.ai/api/mcp/auth_callback"], presets[1].RedirectUris);
+        Assert.Equal(["https://chatgpt.com/connector_platform_oauth_redirect"], presets[2].RedirectUris);
+        Assert.Equal(["http://127.0.0.1:33418", "https://vscode.dev/redirect"], presets[3].RedirectUris);
+    }
+
+    // How to connect: each kind the module registers brings its steps, whose texts are translation keys every locale of the
+    // screen has, so a renamed key cannot drop an agent to the generic step unnoticed.
+    [Fact]
+    public void Initialize_Should_GiveEachAgentKind_StepsWhoseTextsEveryLocaleHas()
+    {
+        // Arrange
+        var presets = Initialize()
+            .Where(x => x.ServiceType == typeof(McpAgentClientPreset))
+            .Select(x => (McpAgentClientPreset)x.ImplementationInstance)
+            .ToList();
+        var locales = LocaleFiles();
+
+        // Act
+        var missing = locales
+            .SelectMany(locale => presets.SelectMany(x => x.ConnectSteps).Where(x => !HasText(locale.Value, x.Text)).Select(x => $"{locale.Key}: {x.Text}"))
+            .ToList();
+
+        // Assert
+        Assert.All(presets, x => Assert.NotEmpty(x.ConnectSteps));
+        Assert.Contains("en.json", locales.Keys);
+        Assert.Empty(missing);
+        Assert.Equal("claude mcp add --transport http {server} {url} --client-id {clientId} --callback-port {callbackPort}", presets[0].ConnectSteps[0].Code);
     }
 
     [Fact]
@@ -153,6 +220,35 @@ public class ModuleTests
         }
 
         return configuration;
+    }
+
+    // The screen's locale files: src/VirtoCommerce.MCP.Web/vue/src/modules/locales beside the solution, by file name
+    private static Dictionary<string, JsonElement> LocaleFiles()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (folder != null && folder.GetFiles("*.sln").Length == 0)
+        {
+            folder = folder.Parent;
+        }
+
+        Assert.NotNull(folder);
+        return Directory.GetFiles(Path.Combine(folder.FullName, "src", "VirtoCommerce.MCP.Web", "vue", "src", "modules", "locales"), "*.json")
+            .ToDictionary(x => Path.GetFileName(x), x => JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(x)));
+    }
+
+    // Whether the locale has a text under the key, such as MCP.SETUP.GUIDE.CLAUDE_OPEN
+    private static bool HasText(JsonElement locale, string key)
+    {
+        var node = locale;
+        foreach (var part in key.Split('.'))
+        {
+            if (node.ValueKind != JsonValueKind.Object || !node.TryGetProperty(part, out node))
+            {
+                return false;
+            }
+        }
+
+        return node.ValueKind == JsonValueKind.String;
     }
 
     private static ServiceCollection Initialize(Dictionary<string, string> configuration = null)

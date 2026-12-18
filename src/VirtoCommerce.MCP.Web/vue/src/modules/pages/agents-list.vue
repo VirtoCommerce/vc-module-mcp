@@ -28,7 +28,7 @@
         <template #body="{ data }">
           <div class="mcp-agents__client">
             <span class="mcp-agents__client-name">{{ data.clientName || data.clientId }}</span>
-            <code class="mcp-agents__muted">{{ data.clientId }}</code>
+            <code class="mcp-agents__id">{{ data.clientId }}</code>
             <VcStatus
               v-if="data.registrationType"
               variant="warning"
@@ -67,7 +67,7 @@
         :title="$t('MCP.AGENTS.ENDPOINT')"
       >
         <template #body="{ data }">
-          <code class="mcp-agents__muted">{{ (data.resources ?? []).join(", ") }}</code>
+          <code class="mcp-agents__id">{{ (data.resources ?? []).join(", ") }}</code>
         </template>
       </VcColumn>
       <VcColumn
@@ -226,9 +226,11 @@ const bladeToolbar = ref<IBladeToolbar[]>([
     align-self: flex-start;
   }
 
-  &__muted {
-    color: var(--neutrals-500);
-    font-size: 12px;
+  // as a setting's key in Settings, in the shell's code font
+  &__id {
+    color: var(--neutrals-400);
+    font-size: 11px;
+    word-break: break-all;
   }
 }
 </style>

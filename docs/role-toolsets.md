@@ -111,29 +111,35 @@ Every action of the brief gets the lightest safeguard that matches its risk:
 
 ## 4. Give the role its permissions
 
-Agents have no permissions of their own: an agent sees the tools whose permissions its user has. So the role is an ordinary platform role, made of the permissions the tools check.
+Agents have no permissions of their own: an agent sees the tools whose permissions its user has. So the role is an ordinary platform role, made of the permissions the tools check. The module declares it in code, and the MCP module's **Agent setup** screen creates it on a platform with one action.
 
 1. **Protect each tool with the permission of what it does**, the same one the back office and the REST API check: `marketing:read` to read promotions, `marketing:update` to change them, `cache:reset` to reset the cache. A tool that does something no permission covers gets a new permission of its module; System Operations added `systemoperations:diagnostics:read`.
 2. **Narrow the data in the tool** when a permission can be limited to stores or sellers: use `[McpPermission]` and check every argument and every object loaded by id. See [Permissions limited to stores or sellers](../README.md#permissions-limited-to-stores-or-sellers).
-3. **Write the role down** with its permissions and why each one is there, for example the IT operator's:
+3. **Declare the role in code**, with the reason the role needs each permission, where the module registers its tools (inside `if (ModuleService.IsInstalled("VirtoCommerce.MCP"))`). For example the IT operator's:
 
-    ```json
+    ```csharp
+    serviceCollection.AddMcpRole(new McpRole
     {
-      "name": "IT Platform Operator",
-      "description": "Runs the platform with an AI agent over /admin/mcp: System Operations diagnostics, cache reset, a restart as a request for approval, and the MCP audit log.",
-      "permissions": [
-        { "name": "systemoperations:diagnostics:read" },
-        { "name": "cache:reset" },
-        { "name": "platform:module:manage" },
-        { "name": "mcp:audit:read" }
-      ]
-    }
+        Id = "it-operator",
+        ModuleId = ModuleConstants.ModuleId,
+        Name = "IT operator (AI agents)",
+        Description = "Runs the platform with an AI agent over /admin/mcp: System Operations diagnostics, cache reset, a restart as a request for approval, and the MCP audit log.",
+        Permissions =
+        [
+            new McpRolePermission { Name = "systemoperations:diagnostics:read", Reason = "The diagnostic tools." },
+            new McpRolePermission { Name = "cache:reset", Reason = "reset_platform_cache." },
+            new McpRolePermission { Name = "platform:module:manage", Reason = "restart_platform, as a request for approval." },
+            new McpRolePermission { Name = "mcp:audit:read", Reason = "The Agent audit log: what the agent did, and why it was refused." },
+        ],
+    });
     ```
 
-    Create it in **Security → Roles**, or with `PUT /api/platform/security/roles`. A role with scoped permissions is saved with global permissions on its first save: save it once more after creating it, until this is fixed in the platform.
-4. **Keep approvers apart.** The person who asks for a change and the person who approves it are different people: give `mcp:approve` (or the scope's approver permission) to another role, and keep `MCP.Approval.AllowSelfApproval` off. The IT operator above can ask for a restart but not approve it.
-5. **Add the back-office permissions the role needs to follow its agent**: `mcp:audit:read` for **Agent audit log**; `mcp:manage` only for whoever switches tools off and disconnects other people's agents.
-6. **Register one OAuth client per kind of agent, not per role.** "Claude Code" or "ChatGPT" is a client; the role comes from the user who signs in. See [Set up the platform for agents](../README.md#set-up-the-platform-for-agents).
+    Keep the role's id in the module's Core project, as Store keeps `StoreAdministratorRole.Id`, so that other modules can add to the role, and the declaration in the project that registers the tools. `ScopeName` is the scope whose tools the role opens, `admin` by default. A module may declare several roles, as Site Builder declares the content author and the site designer. The name follows the product's terms, the ones people use in the back office, and ends in *(AI agents)*: role names are unique on a platform, a plain job title is often taken already (the B2B storefront has a Store administrator), and Agent setup creates the role under its declared name.
+4. **Add your permissions to another module's role** when your module plugs a part into its toolset, as Inventory adds its stock permissions to Catalog's catalog manager: `AddMcpRolePermissions(CatalogManagerRole.Id, ModuleConstants.ModuleId, new McpRolePermission { ... })`. The role's module does not reference yours, and on a platform without your module the role lacks your permissions. Permissions known only at run time, such as those of the parts other modules plug into a setup, come from an `IMcpRoleSource` (`AddMcpRoleSource<T>()`): Store turns the permissions of every registered store setup part into additions.
+5. **Keep the README and the tests on the declaration.** The README's *The role* lists the permissions the module declares in a json block, and a test compares the block with the declaration, so the two cannot drift: `McpReadme.Find().VerifyPermissions("### The role", permissions)`. Tests of what the role opens use the declaration too: `McpToolHarness.GetRolePermissions(roleId)` assembles the role with the additions the test registered, and `GetVisibleToolNames(McpTestUser.WithPermissions("store-admin", permissions))` gives the tools a user with exactly those permissions sees. See [Helpers and tests for MCP toolsets](toolset-helpers.md).
+6. **Keep approvers apart.** The person who asks for a change and the person who approves it are different people. The MCP module declares **Agent approver** (`mcp:approve` alone), which approvers hold together with the toolset's role, since an approved change runs as its approver; a scope with an approver permission of its own names it. Keep `MCP.Approval.AllowSelfApproval` off. The IT operator above can ask for a restart but not approve it.
+7. **Add the back-office permissions the role needs to follow its agent**: `mcp:audit:read` for **Agent audit log**; `mcp:manage` only for whoever sets the platform up, switches tools off and disconnects other people's agents.
+8. **Register one OAuth application per kind of agent, not per role.** "Claude Code" or "ChatGPT" is a client; the role comes from the user who signs in. Agent setup registers the kinds of agent it knows, per endpoint, and a module or a solution adds another kind with `AddMcpAgentClientPreset(new McpAgentClientPreset { Id, Title, RedirectUris, ConnectSteps })`. `ConnectSteps` are what **How to connect** shows: each step's `Text` is plain text, in which `{url}`, `{clientId}` and `{redirectUris}` are filled in, and its optional `Code` a command or a file to copy, in which `{url}`, `{clientId}`, `{callbackPort}` and `{server}` (the endpoint's own server name: `virto` for the back office, `virto-{scope}` for another scope) are filled in; a kind without steps gets a generic one. See [Set up the platform for agents](../README.md#set-up-the-platform-for-agents).
 
 ## 5. Write an example routine
 
@@ -209,6 +215,7 @@ Before a role's toolset ships:
 - [ ] Answers are compact, with units, reasons and the next step; "not available" is never reported as zero.
 - [ ] Errors are sentences the user can act on, with no internals and no secrets.
 - [ ] Personal data in arguments is `[McpSensitive]`.
-- [ ] The role is written down with its permissions; approvers are another role.
+- [ ] The role is declared in code with a reason for each permission (`AddMcpRole`), under a name that ends in *(AI agents)*; the README's *The role* and the tests use the declaration; approvers hold **Agent approver**.
+- [ ] Tools that start background jobs carry `[McpRequiresBackgroundJobs]`; the convention tests check it.
 - [ ] The module's documentation has an example routine for the role, as text to copy and adapt; reference material is in resources.
 - [ ] The scenarios pass as the role, on an environment with several instances and its real infrastructure.

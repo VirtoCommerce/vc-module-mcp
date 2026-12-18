@@ -24,8 +24,8 @@ defineProps<{ json?: string }>();
   border-radius: 6px;
   background: var(--neutrals-50);
   border: 1px solid var(--neutrals-200);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
+  // as the JSON in Developer Tools
+  font-size: 13px;
   line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;

@@ -12,6 +12,7 @@ Building blocks for the tools of a module, in `VirtoCommerce.MCP.Core`, and a te
 | Describe settings as the back office does, without secrets | [`IMcpSettingTexts`, `IMcpSecretSettings`](#describe-settings) | `VirtoCommerce.MCP.Core` |
 | Call tools in a unit test as a user with given permissions | [`McpToolHarness`, `McpTestUser`](#call-tools-as-a-user) | `VirtoCommerce.MCP.Testing` |
 | Check a toolset against the conventions in one test | [`McpToolsetConventions`](#check-the-conventions) | `VirtoCommerce.MCP.Testing` |
+| Keep the README's list of a role's permissions on the code | [`McpReadme`](#keep-the-readme-on-the-role) | `VirtoCommerce.MCP.Testing` |
 
 ## Paging
 
@@ -278,6 +279,7 @@ public class PromotionToolsTests : IAsyncDisposable
 - `Read<T>()` reads the answer with the names the agent sees (`McpSerialization.Options`, snake_case); `Json` and `Text` give it raw.
 - `AskedForConfirmation` and `WasDryRun` say what happened on the way; `EnsureSucceeded()` throws with the outcome and the message otherwise.
 - `McpToolCallOptions.AsApprovedChange` runs a call that needs approval for real, as an approved change does; `DeclineConfirmation` answers a confirmation with **Decline** (by default the harness confirms).
+- `GetRolePermissions(roleId)` gives the permissions of a role the test declared (`AddMcpRole`), assembled as on the platform with the additions and sources the test registered (`AddMcpRolePermissions`, `AddMcpRoleSource`). A user with them sees what the role opens: `GetVisibleToolNames(McpTestUser.WithPermissions("store-admin", harness.GetRolePermissions("store-administrator")))`. It throws for a role nobody declared.
 - The scope is the admin scope (signed-in users, approval with `mcp:approve`); pass another `McpScope` to `Create` for a scope of your own. Tools a test registers itself go through `McpToolHarness.Create(services => services.AddMcpTools<MyTools>(), configureServices, scope)`.
 - During a call, `IHttpContextAccessor.HttpContext` carries the user and the scope, as on the MCP endpoint, and `IMcpLinkResolver` gives links from the scope's `IMcpPublicOriginResolver`, which the test registers.
 
@@ -311,6 +313,7 @@ public void Toolset_FollowsTheConventions()
 | `paging` | `search_` and `list_` tools take `int? skip` and `int? take` | No answer is cut off silently |
 | `approval-condition` | The `Condition` of `[McpRequiresApproval]` is a public static bool method of the tool class taking the arguments | Otherwise every call needs approval |
 | `confirmation-message` | Every `{argument}` of the `[McpRequiresConfirmation]` message is an argument of the tool | Otherwise the question shows the placeholder |
+| `background-jobs` | A tool that takes `IMcpJobDispatcher`, through its class or as an argument, has `[McpRequiresBackgroundJobs]`, on the tool or on its class | Without `VirtoCommerce.BackgroundJobs` the tool cannot start its job, and the mark lets the back office tell an administrator so. Keep bulk tools in a class of their own: the mark on a class marks every tool of it |
 
 An exception is written down where it is made, with its reason:
 
@@ -321,3 +324,20 @@ McpToolsetConventions.Verify<McpAssemblyMarker>(x => x
 ```
 
 A tool name of `*` ignores a rule for the whole toolset. The marketing samples run this check: [`ToolsetConventionsTests`](../samples/VirtoCommerce.MCP.MarketingExtensionSample.Tests/ToolsetConventionsTests.cs).
+
+### Keep the README on the role
+
+The module's README lists the permissions of its role in a ` ```json ` block under a heading, and one test compares the block with the declaration, so the two cannot drift ([Give the role its permissions](role-toolsets.md#4-give-the-role-its-permissions), item 5):
+
+```csharp
+[Fact]
+public void TheReadme_ListsThePermissionsStoreDeclares()
+{
+    McpReadme.Find().VerifyPermissions("### The role", StoreAdministratorRoleDeclaration.Create().Permissions.Select(x => x.Name));
+}
+```
+
+- `McpReadme.Find()` reads the README.md beside the first solution at or above the test's folder: the README of the repository under test.
+- `VerifyPermissions(heading, permissions)` throws unless the block lists exactly these permissions, as written and in any order, and names what the README lists that the code does not, and the other way round. A module that adds to another module's role lists its additions the same way, as Inventory does under *The catalog manager's role*.
+- The section is the first one under the heading, outside code blocks, up to the next heading of its level or above. With several roles under one heading, pass it as the parent: `VerifyPermissions("#### Content author (AI agents)", permissions, parentHeading: "### Production setup")`.
+- `GetSection(heading)` gives the section's text before the block and the permissions it lists, to check the role's description too.

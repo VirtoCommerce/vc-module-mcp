@@ -18,7 +18,8 @@ An agent works as the signed-in user: it sees only the tools that user may use, 
 * **Audit**: every call with user, client, arguments, outcome, duration and trace id; `[McpSensitive]` masks personal data
 * **Bulk jobs**: a bulk tool hands its work to a platform background job; the agent follows and cancels it
 * **Kill switch**: switch a tool, or a whole scope, off without a release
-* **Back office**: Admin Shell screens for the approval queue, the audit log, the tool switches and the connected agents, for desktop and phone
+* **Agent setup**: the roles the installed modules declare for work through agents, created with one action; the agents' OAuth applications, registered per endpoint; and a readiness check that says what is still missing before people can connect
+* **Back office**: Admin Shell screens for setting the platform up for agents, the approval queue, the audit log, the tool switches and the connected agents, for desktop and phone
 * **Observability**: OpenTelemetry traces, metrics and logs of tool calls, reviews and jobs
 * **Guard rails for agents**: a row limit for list tools, errors the model can correct, a common result shape for previews
 * **Multi-database support**: SQL Server, MySQL and PostgreSQL
@@ -36,7 +37,7 @@ You need the **endpoint URL** from your administrator. Claude Code, Claude Deskt
 https://virtostart-demo-admin.govirto.com/admin/mcp
 ```
 
-The endpoint is your platform's public HTTPS address followed by `/admin/mcp`; replace the demo address above with yours. If you are the administrator and nobody has set the platform up yet, do [Set up the platform for agents](#set-up-the-platform-for-agents) first, once.
+The endpoint is your platform's public HTTPS address followed by `/admin/mcp`; replace the demo address above with yours. If you are the administrator and nobody has set the platform up yet, do [Set up the platform for agents](#set-up-the-platform-for-agents) first, once; **Agent setup** then gives the steps below for each agent, with the endpoint and the client id filled in.
 
 Then pick your agent:
 
@@ -86,47 +87,85 @@ Menu names in the agents change from release to release; if a step does not matc
 
 ## Set up the platform for agents
 
-An administrator does this once per platform. Agents that identify themselves with a client ID metadata document, such as Claude Code, Claude Desktop and claude.ai, need no OAuth client from MCP 3.1002.0 on: skip step 3 for them. With an earlier MCP module, register a client for them as well.
+An administrator does this once per platform, mostly on one screen of the Admin Shell: **Agent setup**, in its **Configuration** menu (`mcp:manage`). Its **Readiness** section at the top says what is still missing, why it matters and how to fix it, and shows *Ready for agents* when nothing critical is left.
 
-1. **Install** `VirtoCommerce.MCP` (platform 3.1100.0 or later) and the modules that register the tools and scopes, such as UCP or your own (see the [Samples](#samples)). Bulk tools also need `VirtoCommerce.BackgroundJobs`; without it, a bulk tool answers that background jobs are not available.
-1. **Allow tokens for the endpoint** in `appsettings.json`:
+1. **Install** `VirtoCommerce.MCP` (platform 3.1112.0 or later) and the modules that bring the toolsets and the scopes, such as Store, Catalog, Site Builder, UCP or your own (see the [Samples](#samples)). Tools that change many objects at once also need `VirtoCommerce.BackgroundJobs`.
+1. **Set the endpoints up** in `appsettings.json`, then restart the platform:
 
     ```json
     "Authorization": {
       "Resources": [ "https://virtostart-demo-admin.govirto.com/admin/mcp" ]
+    },
+    "MCP": {
+      "PublicOrigin": "https://virtostart-demo-admin.govirto.com"
     }
     ```
 
-1. **Register the agents that can't register themselves** in **Security → OAuth applications** of the back office, one application per kind of agent. The screen is the same in the Admin Shell (3.1094.0 or later) and in the classic Manager (`VirtoCommerce.AdminAngularJs` 3.1096.0 or later). Select **Add**, then:
+    The platform issues tokens only for the endpoints `Authorization:Resources` lists. Readiness shows each endpoint as *In Authorization:Resources* or *Missing from Authorization:Resources*, and for a missing one gives the whole line to set. Outside Development, an endpoint without a public origin refuses every token; see [appsettings.json](#appsettingsjson).
+1. **In Agent setup, create the roles and register the agents:**
+    * **Roles** lists the roles the installed modules declare, such as **Store administrator (AI agents)** and **Catalog manager (AI agents)**, each with its permissions, why the role needs each one, and the tools it opens. **Create the missing roles** creates those the platform has no role for, under their declared names, which end in *(AI agents)* so that they take no name of the platform's other roles, such as the B2B storefront's Store administrator. A role made for one of them, one that holds its module's own permissions or has its declared name, that lacks some of its permissions, for example after a module that adds to it was installed later or after a permission was taken away in Security, gets **Add the missing permissions** in its blade, which removes nothing. A created role holds its permissions for the whole platform: rename it, or limit it to some stores or catalogs, in **Security → Roles**.
+    * **OAuth applications** has a row per endpoint and kind of agent: Claude Code, Claude Desktop and claude.ai, ChatGPT and VS Code. **Register** creates the agent's application for the endpoint, and **Add the endpoint** adds the endpoint to the application the agent already has for another one. **How to connect** on each row says what the user does in that agent, with the endpoint and the client id filled in. Agents that identify themselves with a client ID metadata document, such as Claude Code, Claude Desktop and claude.ai, need no application on a scope that lets agents register themselves; see [Agents that register themselves](#agents-that-register-themselves).
+1. **Give the roles to people** in **Security → Users**. Agents have no permissions of their own: an agent sees the tools its user's permissions open, the same permissions that protect the back office and the REST API. Give the toolset's role to the people who do the work, and **Agent approver** (`mcp:approve`) together with the toolset's role to the people who approve the agents' changes, because an approved change runs as its approver. `mcp:audit:read` opens **Agent audit log**, and `mcp:manage` the screens that run the agents.
+1. **Hand out** the endpoint address and the client id of each agent you registered, once Readiness says *Ready for agents*.
 
-    1. **Display name** and **Client ID**: the agent shows the name on the consent page; the user enters the client ID in the agent.
-    1. **Client type**: *Public*. The secret disappears, and **Require PKCE** switches on.
-    1. **Consent**: *Explicit*.
-    1. **Grant types**: *Authorization code* and *Refresh token* only.
-    1. **Redirect URIs**: the agent's address from the table below; type it and press Enter.
-    1. **Resources (MCP endpoints and APIs)**: tick the MCP endpoint the agent connects to, for example *MCP: Virto Commerce Back Office*. The screen lists the endpoint of every scope at its public origin; an endpoint marked *Not in Authorization:Resources* needs step 2 first. An address the list does not show, such as another host of the scope, goes to **Other resources**.
-    1. **Save**.
+Agent setup shows the platform's roles, their holders and its OAuth applications only to a user who may read them in **Security**, and it saves through the platform's own endpoints, so each action needs the platform's permission for it:
 
-    ![A Claude client for the back-office MCP endpoint in Security → OAuth applications of the Admin Shell](docs/media/oauth-app-agent-admin-shell.png)
+| Action | Permission |
+| --- | --- |
+| See the platform's roles and their holders; the role and approver checks | `platform:security:read` |
+| **Create the missing roles**, **Add the missing permissions**, **Delete the role** | `platform:security:roles:create`, `:update`, `:delete` |
+| See the OAuth applications; the application check | `platform:security:oauth_applications:read` |
+| **Register**, **Add the endpoint**, **Delete** an application | `platform:security:oauth_applications:create` and `:update`, `:update`, `:delete` |
 
-    <details>
-    <summary>The same client in the classic Manager</summary>
+Deleting cuts people and agents off. An agent signed in with a deleted application is refused at its next request, on every endpoint the application served. The holders of a deleted role lose its permissions; an agent that is already signed in keeps them until its token renews, within the access token's lifetime (`Authorization:AccessTokenLifeTime`, 30 minutes by default), and **Disconnect** in **Connected agents** stops it at once.
 
-    ![The same client in the OAuth applications blade of the classic Manager](docs/media/oauth-app-agent-classic.png)
+**What Readiness reports**, most severe first:
 
-    </details>
+| Finding | Severity | Fix |
+| --- | --- | --- |
+| No endpoint to hand out: every MCP scope is disabled, or their OAuth resources could not be read | critical | Enable a scope (`MCP:Scopes:{scope}:Enabled`), then a restart; the platform log names a resource provider that failed |
+| An endpoint is missing from `Authorization:Resources` | critical | The line to set, then a restart |
+| An endpoint has no public origin, outside Development | critical | `MCP:PublicOrigin`, or `MCP:Scopes:{scope}:PublicOrigin`, then a restart |
+| A tool that starts background jobs is installed without `VirtoCommerce.BackgroundJobs` | critical | Install the module |
+| Nobody may approve the agents' changes in a scope, and self-approval is off | critical | **Agent approver**, with the toolset's role, for a person who reviews the changes |
+| Only one person may approve them | warning | **Agent approver** for a second person |
+| A declared role is missing, lacks permissions, or nobody holds it | warning | **Create the missing roles**, **Add the missing permissions**, or Security → Users |
+| No public OAuth application lists an endpoint | warning | **Register** |
+| Self-approval is on | info | Turn `MCP.Approval.AllowSelfApproval` off, unless one administrator runs the platform or it is a demo |
+| Tools are switched off | info | **Agent tools** |
 
-    | Agent | Redirect URI |
-    | --- | --- |
-    | Claude Code | `http://localhost:65111/callback` (the port of `--callback-port`) |
-    | Claude Desktop, claude.ai | `https://claude.ai/api/mcp/auth_callback` |
-    | ChatGPT | `https://chatgpt.com/connector_platform_oauth_redirect` |
-    | VS Code | `http://127.0.0.1:33418` and `https://vscode.dev/redirect` |
+The people who may approve are the administrators and the holders of a role with the scope's approval permission, each counted once, and only those who may sign in. A check whose data the user may not read is left out and named, with the permission it needs.
 
-    The redirect URI is where the agent receives the result of the sign-in, not an address of the platform. The values are the ones the agents use at the time of writing; check the agent's documentation if a sign-in ends with an error page.
+<details>
+<summary>Without the Admin Shell: register an agent and create a role by hand</summary>
 
-1. **Grant permissions** with roles. Agents need no permission of their own: an agent sees the tools whose permissions the user has, the same ones that protect the back office and the REST API (for example `marketing:read`, limited to the user's stores). Give `mcp:approve` to the people who approve agents' changes, and `mcp:audit:read` and `mcp:manage` to the people who run the agents.
-1. **Hand out** the endpoint URL, and the client id of each agent you registered.
+**An agent's OAuth application.** Register one application per kind of agent in **Security → OAuth applications**: the screen is the same in the Admin Shell (3.1094.0 or later) and in the classic Manager (`VirtoCommerce.AdminAngularJs` 3.1096.0 or later). Select **Add**, then:
+
+1. **Display name** and **Client ID**: the agent shows the name on the consent page; the user enters the client ID in the agent.
+1. **Client type**: *Public*. The secret disappears, and **Require PKCE** switches on.
+1. **Consent**: *Explicit*.
+1. **Grant types**: *Authorization code* and *Refresh token* only.
+1. **Redirect URIs**: the agent's address from the table below; type it and press Enter.
+1. **Resources (MCP endpoints and APIs)**: tick the MCP endpoint the agent connects to, for example *MCP: Virto Commerce Back Office*. The screen lists the endpoint of every scope at its public origin; an endpoint marked *Not in Authorization:Resources* needs step 2 first. An address the list does not show, such as another host of the scope, goes to **Other resources**.
+1. **Save**.
+
+![A Claude client for the back-office MCP endpoint in Security → OAuth applications of the Admin Shell](docs/media/oauth-app-agent-admin-shell.png)
+
+<details>
+<summary>The same client in the classic Manager</summary>
+
+![The same client in the OAuth applications blade of the classic Manager](docs/media/oauth-app-agent-classic.png)
+
+</details>
+
+| Agent | Redirect URI |
+| --- | --- |
+| Claude Code | `http://localhost:65111/callback` (the port of `--callback-port`) |
+| Claude Desktop, claude.ai | `https://claude.ai/api/mcp/auth_callback` |
+| ChatGPT | `https://chatgpt.com/connector_platform_oauth_redirect` |
+| VS Code | `http://127.0.0.1:33418` and `https://vscode.dev/redirect` |
+
+The redirect URI is where the agent receives the result of the sign-in, not an address of the platform. The values are the ones the agents use at the time of writing, and Agent setup registers the same; check the agent's documentation if a sign-in ends with an error page.
 
 <details>
 <summary>Why each field of the client</summary>
@@ -158,6 +197,10 @@ An administrator does this once per platform. Agents that identify themselves wi
 
 </details>
 
+**A role.** Each toolset module's README lists its role's permissions and why the role needs each, such as the Store module's *The role*. Create the role in **Security → Roles**, or with `PUT /api/platform/security/roles`. A script gives the role a new `id`: a role sent without an id under a name another role has replaces that role's permissions.
+
+</details>
+
 ### Agents that register themselves
 
 An agent that identifies itself with a client ID metadata document uses the HTTPS URL of a JSON document it publishes as its client id, as the MCP authorization specification recommends. The platform fetches the document at the sign-in, checks it, and treats the agent as a public client with PKCE, explicit consent, the authorization code and refresh token grants, and tokens only for the MCP endpoint it names, which the platform accepts only on that endpoint. The agent appears in **Security → OAuth applications** when a user first allows it, and in **Connected agents** like any other. **Connected agents** marks it *Self-registered* and filters by how the agent registered, and so does **OAuth applications** in the Admin Shell; the classic Manager lists it without the mark.
@@ -180,16 +223,18 @@ Which sites may register, and dynamic client registration for agents that don't 
 | HTTP 403 | The scope requires a permission the user lacks, for example `vendor_portal:access` for `/vendor/mcp` |
 | HTTP 403 from a client that runs in a browser | Its page origin is not the scope's origin: add it to `MCP:AllowedOrigins` or `MCP:Scopes:{scope}:AllowedOrigins` (see [Browser origins](#browser-origins)) |
 | The agent sees fewer tools than expected | Tools the user has no permission for are not listed; a tool switched off in **Agent tools** is not listed either |
+| **Agent setup** shows no platform roles or no OAuth applications | The user lacks `platform:security:read` or `platform:security:oauth_applications:read`; Readiness names the checks it left out |
 | claude.ai or ChatGPT cannot reach the endpoint | They connect from their own cloud: the endpoint must be reachable from the internet over HTTPS |
 
-To check a connection, ask the agent "What can you do in Virto Commerce?": **Configuration → AI agents (MCP) → Agent audit log** shows the call with the user and the client id, and **Connected agents** lists the agent. The [MCP Sample Module](samples/VirtoCommerce.MCP.SampleModule/README.md) walks through all of this on a local platform with Claude Code.
+To check a connection, ask the agent "What can you do in Virto Commerce?": **Agent audit log** (Admin Shell, **Configuration** menu) shows the call with the user and the client id, and **Connected agents** lists the agent. The [MCP Sample Module](samples/VirtoCommerce.MCP.SampleModule/README.md) walks through all of this on a local platform with Claude Code.
 
 ## Work with agents in the back office
 
-Everything people do with agents is in the back office, under **Configuration → AI agents (MCP)**, on desktop and phone:
+Everything people do with agents is in the back office, in the Admin Shell's **Configuration** menu, on desktop and phone:
 
 | Screen | Who | What it does |
 | --- | --- | --- |
+| Agent setup | `mcp:manage`; each action needs the platform's own permission for it in Security | Whether the platform is ready for agents: the endpoints to hand out and what is still missing, with the fix. The roles the installed modules declare, with **Create the missing roles**, **Add the missing permissions** and **Delete the role**; the agents' OAuth applications per endpoint, with **Register**, **Add the endpoint**, **Delete** and **How to connect**; the tools no declared role opens. See [Set up the platform for agents](#set-up-the-platform-for-agents). |
 | Agent approvals | approvers of a scope (`mcp:approve`, or the scope's `ApprovalPermission`) | The queue of changes agents asked to make, with a menu counter. A change opens with **what will change**: the object, a *now → after* diff and the warnings of its dry run, then the request and the arguments. **Approve** runs the tool right away as the reviewer, with the same rules as `approve_pending_change`; **Reject** records the reason. Once applied, the screen shows the tool's result as a diff. |
 | Agent audit log | `mcp:audit:read` | Every tool call with the user, the client, the scope, the duration and the outcome, filtered by outcome and scope. The search box takes a tool name, or the trace id an agent reported. A call links to the change it submitted or executed. |
 | Agent tools | `mcp:manage` | Every tool of every scope with its kind (read, write, needs approval) and a switch; one switch per scope turns a whole scope off. |
@@ -296,7 +341,7 @@ A web MCP client hosted on another origin, such as MCP Inspector's browser UI, n
 | --- | --- |
 | `mcp:approve` | Review, approve and reject changes submitted in the `admin` scope. Other scopes name their own approver permission. |
 | `mcp:audit:read` | Read the tool call audit log |
-| `mcp:manage` | See the tools of every scope and switch them on and off; see and disconnect the AI agents of every user (without it, users see and disconnect their own) |
+| `mcp:manage` | Open **Agent setup**; see the tools of every scope and switch them on and off; see and disconnect the AI agents of every user (without it, users see and disconnect their own) |
 
 There is no permission to connect an agent. A tool is protected by the permission of what it does, the same one the back office and the REST API check, so an agent can do what its user can do and no more. Who may connect at all is decided by the OAuth clients an administrator registers, the sites allowed to register agents themselves (see [Agents that register themselves](#agents-that-register-themselves)), the user's consent, **Disconnect** in **Connected agents** and the scope switch in **Agent tools**. An MCP endpoint accepts only a token issued to a client: a token with no client, which the platform's password grant issues to an anonymous client, skips the consent and could not be disconnected, so it is refused. A scope can still require a permission for every request (`McpScope.Permissions`), as `vendor` requires `vendor_portal:access`.
 
@@ -688,6 +733,7 @@ return await jobDispatcher.EnqueueAsync<GenerateCouponsJob>(requestContext, payl
 ```
 
 - The handler is an ordinary `IBackgroundJobHandler<TPayload>`, registered with `AddBackgroundJob`. Its progress reports become the progress of the job, shown in the admin UI and returned by `get_job_status`.
+- Mark the tool `[McpRequiresBackgroundJobs]`, or its class when every tool of the class starts jobs: without `VirtoCommerce.BackgroundJobs` the tool answers that background jobs are not available, and the mark lets the back office tell an administrator so. The conventions check ([`background-jobs`](docs/toolset-helpers.md#check-the-conventions)) requires the mark on every tool that takes `IMcpJobDispatcher`, so keep the bulk tools in a class of their own.
 - The result is an `McpJobHandle`: `job_id`, `status`, `title`, `total_count`, `message` and the preview. The job keeps the preview as tool answers are written (`McpSerialization.Options`, snake_case names), and `get_job_status` returns it beside the job's result, written the same way. A queued job is canceled at once by `cancel_job`; a running one stops when the job engine supports cancellation. A queued job of a tool switched off with `MCP.Tools.Disabled`, or whose user or the requester of its change no longer exists or is locked, does not start.
 - The handler records what the job did, such as its counts and every item it refused, as the job's result: the job context it is given implements `IMcpJobResultContext`, and `await context.SetMcpJobResultAsync(result, cancellationToken);` (`McpJobExecutionContextExtensions`) records it; in the context of a job that runs without the MCP module's tracking it does nothing. The result is serialized as tool answers are (`McpSerialization.Options`) and saved with the job's next progress save and with its final save, so a failed or canceled job keeps the partial result. The job keeps the result whole, with no length limit. `get_job_status` returns it whole when it takes at most 16 KB (16,384 characters), and a longer one shortened, by the rules and the code that shorten the arguments of a pending change ([Approval](#approval)): a list of more than 30 items shows its first 20, with `"truncated": true`, its length and its number of items, and a text of more than 55 characters shows its first 50 and ends with `...`. `result_note`, before `result`, gives the length of the whole result and names what was shortened. No tool or screen shows a longer result whole, and `get_job_status` takes no paging, so a handler keeps the result to what the request named and gives counts beside its lists: numbers are never shortened. A handler records the result before it reports progress, as a progress save writes the result recorded so far.
 - A job is visible to the user who ran the tool and, when an approved change started it, to the user who requested the change; approvers of a scope see every job of that scope.
@@ -809,7 +855,7 @@ The classes of `VirtoCommerce.MCP.Web` (`McpCallToolFilter`, `McpPendingChangeEx
 
 | Project | Layer | Purpose |
 | --- | --- | --- |
-| `VirtoCommerce.MCP.Core` | Core | Models, service interfaces, attributes (`[McpScope]`, `[McpPermission]`, `[McpAnyUser]`, `[McpRequiresApproval]`, `[McpRequiresConfirmation]`, `[McpRequiresUser]`, `[McpSensitive]`, `[McpApprovalTool]`, `[McpApproverOnly]`), registration extensions, diagnostics. The only package a module with tools references. |
+| `VirtoCommerce.MCP.Core` | Core | Models, service interfaces, attributes (`[McpScope]`, `[McpPermission]`, `[McpAnyUser]`, `[McpRequiresApproval]`, `[McpRequiresConfirmation]`, `[McpRequiresUser]`, `[McpSensitive]`, `[McpApprovalTool]`, `[McpApproverOnly]`, `[McpRequiresBackgroundJobs]`), the roles modules declare for Agent setup (`McpRole`, `McpRoleAddition`, `IMcpRoleSource`, `McpRoleAssembler`), registration extensions, diagnostics. The only package a module with tools references. |
 | `VirtoCommerce.MCP.Data` | Data | Approval, audit and job services, EF Core repository, cleanup |
 | `VirtoCommerce.MCP.Data.SqlServer` | Data | SQL Server migrations |
 | `VirtoCommerce.MCP.Data.MySql` | Data | MySQL migrations |
@@ -845,6 +891,10 @@ The classes of `VirtoCommerce.MCP.Web` (`McpCallToolFilter`, `McpPendingChangeEx
 | `McpOriginValidator` | `IMcpOriginValidator` | Browser origins allowed to call a scope |
 | `McpSessionService` | `IMcpSessionService` | Sign-out, and token validity for tools |
 | `McpConnectedAgentService` | | Agents connected to MCP endpoints (OAuth clients with an MCP resource) and their disconnection |
+| `McpRoleAssembler` | `IMcpRoleAssembler` | The roles the installed modules declare, with the permissions other modules add to them (`AddMcpRole`, `AddMcpRolePermissions`, `AddMcpRoleSource`) |
+| `McpToolListService` | | The tools a user sees in a scope, worked out as `tools/list` works them out, and the switched-off ones apart |
+| `McpSetupService` | | Agent setup's answer: the declared roles and the platform's roles that cover them, the agents' OAuth applications per endpoint, the payloads the screen sends to the platform's own endpoints, and the readiness check |
+| `McpReadinessCheck` | | Whether the platform is ready for agents: the endpoints and what is missing, as findings; the checks the user may not read are named with the permission they need |
 | `McpSettingsService` | | The settings the settings tools describe: the platform's settings with their platform-wide values (Settings V2) and the defaults the configuration sets, titles from the localization files, and the secret rule; the settings the configuration sets are left out |
 
 ### REST API
@@ -860,6 +910,7 @@ Base route: `api/mcp`
 | `POST` | `/pending-changes/{id}/approve` | approver of the change's scope, allowed to run the tool | Approve and run a change; body `{ "comment": "..." }` |
 | `POST` | `/pending-changes/{id}/reject` | approver of the change's scope | Reject a change; body `{ "comment": "..." }` |
 | `POST` | `/audit/search` | `mcp:audit:read` | Search the audit log, by tool, outcome, scope, user, trace id, pending change or date range |
+| `GET` | `/setup` | `mcp:manage` | Agent setup: the declared roles with the platform's roles that cover them, the agents' OAuth applications per endpoint, the tools no declared role opens, and the readiness check. The platform's roles and applications show only with the permission that reads them in Security |
 | `GET` | `/tools` | `mcp:manage` | The tools of every scope and whether they are switched on |
 | `PUT` | `/tools/availability` | `mcp:manage` | Switch a tool, or a scope with `*`, on or off; body `{ "scopeName", "toolName", "enabled" }` |
 | `POST` | `/connected-agents/search` | signed in; everyone's with `mcp:manage` | Agents users signed in to, with their client, how it registered (`registrationType`), endpoint and activity; `keyword` matches the client id, the client name or the user name; `selfRegistered` keeps the agents that registered themselves (`true`) or the ones an administrator registered (`false`) |
@@ -883,7 +934,7 @@ Do not install the samples on a shared or production environment.
 * [MCP Sample Module](samples/VirtoCommerce.MCP.SampleModule/README.md): a ten-minute demo; Claude Code signs in to a local platform, calls tools, and a second user approves its change
 * [MCP Marketing Sample](samples/VirtoCommerce.MCP.MarketingSample/README.md): a marketer's toolset and a week of work with it
 * [Build an MCP toolset for a role](docs/role-toolsets.md): from the person's requests to the tools, safeguards, permissions, an example routine and tests
-* [Helpers and tests for MCP toolsets](docs/toolset-helpers.md): `McpPage<T>`, `McpFinding`, `IMcpLinkResolver`, `McpTimeWindow`, the setup shapes (`McpSetupPartPlan` and others), `IMcpSettingTexts`, `IMcpSecretSettings`, and the `VirtoCommerce.MCP.Testing` package: call tools as a user, check the conventions
+* [Helpers and tests for MCP toolsets](docs/toolset-helpers.md): `McpPage<T>`, `McpFinding`, `IMcpLinkResolver`, `McpTimeWindow`, the setup shapes (`McpSetupPartPlan` and others), `IMcpSettingTexts`, `IMcpSecretSettings`, and the `VirtoCommerce.MCP.Testing` package: call tools as a user, check the conventions, keep the README on the role
 * [UCP module](https://github.com/VirtoCommerce/vc-module-ucp): shopping assistants for buyers, served as the `ucp` scope
 * [View on GitHub](https://github.com/VirtoCommerce/vc-module-mcp/)
 

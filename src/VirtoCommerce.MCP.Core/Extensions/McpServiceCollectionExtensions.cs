@@ -1,13 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Reflection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using VirtoCommerce.MCP.Core.Models;
+using VirtoCommerce.MCP.Core.Roles;
 using VirtoCommerce.MCP.Core.Services;
 using VirtoCommerce.MCP.Core.Settings;
+using VirtoCommerce.Platform.Core.Common;
 
 namespace VirtoCommerce.MCP.Core.Extensions;
 
@@ -82,6 +85,53 @@ public static class McpServiceCollectionExtensions
         services.TryAddSingleton<IMcpSecretSettings, McpSecretSettings>();
         services.TryAddSingleton<IMcpSettingTexts, McpSettingTexts>();
         services.TryAddSingleton<IMcpSetupValues, McpSetupValues>();
+        return services;
+    }
+
+    // Declares a role for one kind of work through an AI agent (McpRole), for Agent setup. Register it where the module
+    // registers its tools, when the MCP module is installed. The last declaration of an id wins, so a solution replaces
+    // a role by declaring one with the same id in its own module.
+    public static IServiceCollection AddMcpRole(this IServiceCollection services, McpRole role)
+    {
+        ArgumentNullException.ThrowIfNull(role);
+        ArgumentException.ThrowIfNullOrEmpty(role.Id);
+
+        services.AddSingleton(role);
+        return services;
+    }
+
+    // Adds a module's permissions to a role another module declares, such as Inventory's to the catalog manager. They
+    // count only while a module declares the role.
+    public static IServiceCollection AddMcpRolePermissions(this IServiceCollection services, string roleId, string moduleId, params McpRolePermission[] permissions)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(roleId);
+        ArgumentNullException.ThrowIfNull(permissions);
+
+        var addition = AbstractTypeFactory<McpRoleAddition>.TryCreateInstance();
+        addition.RoleId = roleId;
+        addition.ModuleId = moduleId;
+        addition.Permissions = permissions.ToList();
+
+        services.AddSingleton(addition);
+        return services;
+    }
+
+    // Adds permissions to roles at run time (IMcpRoleSource), such as those of the parts other modules plug into a
+    // module's setup.
+    public static IServiceCollection AddMcpRoleSource<TSource>(this IServiceCollection services)
+        where TSource : class, IMcpRoleSource
+    {
+        services.AddTransient<IMcpRoleSource, TSource>();
+        return services;
+    }
+
+    // Adds a kind of agent Agent setup registers OAuth applications for (McpAgentClientPreset).
+    public static IServiceCollection AddMcpAgentClientPreset(this IServiceCollection services, McpAgentClientPreset preset)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        ArgumentException.ThrowIfNullOrEmpty(preset.Id);
+
+        services.AddSingleton(preset);
         return services;
     }
 

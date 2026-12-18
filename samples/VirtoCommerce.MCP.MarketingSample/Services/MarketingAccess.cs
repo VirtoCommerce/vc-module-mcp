@@ -33,8 +33,7 @@ public class MarketingAccess(MarketingDemoStore store)
 
     public DemoStore GetReadableStore(ClaimsPrincipal user, string storeId)
     {
-        var demoStore = store.GetStore(storeId)
-            ?? throw new McpException($"Store '{storeId}' was not found. Stores: {string.Join(", ", store.GetStores().Select(x => x.Id))}.");
+        var demoStore = FindStore(storeId);
 
         if (!GetReadableStores(user).Any(x => x.Id == demoStore.Id))
         {
@@ -63,6 +62,15 @@ public class MarketingAccess(MarketingDemoStore store)
         return promotion;
     }
 
+    // A store the permission covers for the user, such as the content permissions
+    public DemoStore GetStore(ClaimsPrincipal user, string permission, string storeId)
+    {
+        var demoStore = FindStore(storeId);
+        EnsureAllowed(user, permission, demoStore.Id);
+
+        return demoStore;
+    }
+
     public static void EnsureAllowed(ClaimsPrincipal user, string permission, string storeId)
     {
         var grant = user.GetMcpPermissionGrant(permission);
@@ -70,5 +78,11 @@ public class MarketingAccess(MarketingDemoStore store)
         {
             throw new McpForbiddenException($"Your {permission} permission does not cover store '{storeId}'.");
         }
+    }
+
+    private DemoStore FindStore(string storeId)
+    {
+        return store.GetStore(storeId)
+            ?? throw new McpException($"Store '{storeId}' was not found. Stores: {string.Join(", ", store.GetStores().Select(x => x.Id))}.");
     }
 }

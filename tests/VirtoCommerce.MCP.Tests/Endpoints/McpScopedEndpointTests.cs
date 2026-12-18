@@ -37,6 +37,7 @@ using VirtoCommerce.MCP.Core.Extensions;
 using VirtoCommerce.MCP.Core.Models;
 using VirtoCommerce.MCP.Core.Services;
 using VirtoCommerce.MCP.Data.Services;
+using VirtoCommerce.MCP.Testing;
 using VirtoCommerce.MCP.Web.Extensions;
 using VirtoCommerce.MCP.Web.Filters;
 using VirtoCommerce.MCP.Web.Services;
@@ -234,6 +235,30 @@ public sealed class McpScopedEndpointTests : IAsyncLifetime
         // Assert
         Assert.Equal(_readerTools.Concat(AuthorTools).Order(), ToolNames(reader));
         Assert.Equal(_writerTools.Concat(AuthorTools).Order(), ToolNames(writer));
+    }
+
+    // Agent setup lists what a role opens with McpToolListService, for a user who holds only the role's permissions: the
+    // tools tools/list shows a user with the same permissions, approver-only tools included.
+    [Theory]
+    [InlineData("")]
+    [InlineData(WritePermission)]
+    [InlineData(McpPermissions.Approve)]
+    [InlineData(WritePermission + "," + McpPermissions.Approve)]
+    public async Task ToolListService_Should_ListWhatToolsListShows_ForTheSamePermissions(string permissions)
+    {
+        // Arrange
+        var granted = permissions.Split(',', StringSplitOptions.RemoveEmptyEntries);
+        await using var scope = _host.Services.CreateAsyncScope();
+        var toolListService = ActivatorUtilities.CreateInstance<McpToolListService>(scope.ServiceProvider);
+        var adminScope = scope.ServiceProvider.GetRequiredService<IMcpScopeRegistry>().GetScope(McpScopes.Admin);
+
+        // Act
+        var listed = ToolNames(await CallAsync(Token(permissions: granted), ToolsList()));
+        var tools = await toolListService.GetToolsAsync(McpTestUser.WithPermissions("role-holder", granted), adminScope);
+
+        // Assert
+        Assert.NotEmpty(listed);
+        Assert.Equal(listed, tools.Listed.Select(x => x.ProtocolTool.Name).Order().ToArray());
     }
 
     [Fact]

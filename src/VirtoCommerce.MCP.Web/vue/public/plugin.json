@@ -6,6 +6,17 @@
   "contributions": {
     "menu": [
       {
+        "id": "mcpSetup",
+        "sectionId": "configuration",
+        "group": "AI agents (MCP)",
+        "title": "Agent setup",
+        "titleKey": "MCP.MENU.SETUP",
+        "icon": "lucide-user-cog",
+        "route": "/mcp-setup",
+        "permission": "mcp:manage",
+        "priority": 640
+      },
+      {
         "id": "mcpApprovals",
         "sectionId": "configuration",
         "group": "AI agents (MCP)",

@@ -20,6 +20,7 @@ using VirtoCommerce.MCP.Core;
 using VirtoCommerce.MCP.Core.Attributes;
 using VirtoCommerce.MCP.Core.Extensions;
 using VirtoCommerce.MCP.Core.Models;
+using VirtoCommerce.MCP.Core.Roles;
 using VirtoCommerce.MCP.Core.Services;
 using VirtoCommerce.Platform.Core;
 
@@ -100,6 +101,7 @@ public sealed class McpToolHarness : IAsyncDisposable
         services.TryAddSingleton<IHttpContextAccessor, HttpContextAccessor>();
         services.TryAddTransient<IMcpLinkResolver, McpLinkResolver>();
         services.TryAddSingleton<IAdminUIAppService, McpTestAdminUIAppService>();
+        services.TryAddTransient<IMcpRoleAssembler, McpRoleAssembler>();
         services.AddMcpSettingRules();
         registerTools(services);
 
@@ -171,6 +173,17 @@ public sealed class McpToolHarness : IAsyncDisposable
         }
 
         return metadata.OfType<IAuthorizeData>().All(x => IsAuthorized(user, x));
+    }
+
+    // The permissions of a declared role, assembled as on the platform from what the test registered: the role's own
+    // (AddMcpRole), other modules' additions (AddMcpRolePermissions) and the sources (AddMcpRoleSource). A user with them
+    // sees what the role opens: GetVisibleToolNames(McpTestUser.WithPermissions("store-admin", GetRolePermissions(id))).
+    public string[] GetRolePermissions(string roleId)
+    {
+        var role = _services.GetRequiredService<IMcpRoleAssembler>().GetRole(roleId)
+            ?? throw new InvalidOperationException($"No role '{roleId}' is declared: register it with AddMcpRole in the harness's services.");
+
+        return role.GetPermissionNames().ToArray();
     }
 
     // Calls the tool as the user, with the arguments given as an object or a dictionary, with the names the tool

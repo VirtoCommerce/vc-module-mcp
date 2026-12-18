@@ -15,6 +15,7 @@ using VirtoCommerce.MCP.Core;
 using VirtoCommerce.MCP.Core.Attributes;
 using VirtoCommerce.MCP.Core.Extensions;
 using VirtoCommerce.MCP.Core.Models;
+using VirtoCommerce.MCP.Core.Roles;
 using VirtoCommerce.MCP.Core.Services;
 using VirtoCommerce.MCP.Data.BackgroundJobs;
 using VirtoCommerce.MCP.Data.MySql;
@@ -48,6 +49,8 @@ public class Module : IModule, IHasConfiguration
         AddOptions(serviceCollection);
         AddServices(serviceCollection);
         AddScopes(serviceCollection);
+        AddRoles(serviceCollection);
+        AddAgentClientPresets(serviceCollection);
 
         serviceCollection.AddRecurringJob<McpCleanupJob, McpCleanupJobPayload>(schedule => schedule
             .WithId(ModuleConstants.Jobs.CleanupJobId)
@@ -131,6 +134,10 @@ public class Module : IModule, IHasConfiguration
         serviceCollection.AddTransient<McpSettingsService>();
         serviceCollection.AddTransient<McpAdminShellLinks>();
         serviceCollection.AddTransient<IMcpJsonShortener, McpJsonShortener>();
+        serviceCollection.AddTransient<IMcpRoleAssembler, McpRoleAssembler>();
+        serviceCollection.AddTransient<McpToolListService>();
+        serviceCollection.AddTransient<McpReadinessCheck>();
+        serviceCollection.AddTransient<McpSetupService>();
         serviceCollection.AddMcpSettingRules();
         serviceCollection.AddScoped<McpCallToolFilter>();
         serviceCollection.AddHttpContextAccessor();
@@ -150,6 +157,97 @@ public class Module : IModule, IHasConfiguration
             ApprovalPermission = ModuleConstants.Security.Permissions.Approve,
             AllowSelfRegisteredClients = true,
         });
+    }
+
+    // The people who approve agents' changes. An approved change runs as its approver, so an approver also holds the role of
+    // the change's toolset, such as the store administrator.
+    private static void AddRoles(IServiceCollection serviceCollection)
+    {
+        serviceCollection.AddMcpRole(new McpRole
+        {
+            Id = ModuleConstants.Roles.AgentApprover,
+            ModuleId = ModuleConstants.ModuleId,
+            Name = "Agent approver",
+            Description = "Reviews the changes AI agents submit for approval, and approves or rejects them. An approved change runs as its " +
+                "approver, so an approver also needs the role of the change's toolset, such as Store administrator (AI agents).",
+            Permissions =
+            [
+                new McpRolePermission
+                {
+                    Name = ModuleConstants.Security.Permissions.Approve,
+                    Reason = "Agent approvals and the approval tools: review, approve and reject the changes agents submit.",
+                },
+            ],
+        });
+    }
+
+    // The kinds of agents Agent setup registers OAuth applications for, with the redirect URIs the agents use at the time of
+    // writing and the steps that connect them (README, "Set up the platform for agents"). The steps' texts are the screen's
+    // translation keys. A module or a solution adds a kind, or replaces one by its id.
+    private static void AddAgentClientPresets(IServiceCollection serviceCollection)
+    {
+        serviceCollection.AddMcpAgentClientPreset(new McpAgentClientPreset
+        {
+            Id = "claude-code",
+            Title = "Claude Code",
+            RedirectUris = ["http://localhost:65111/callback"],
+            ConnectSteps =
+            [
+                // Claude Code listens for the end of the sign-in on the port of its redirect URI
+                ConnectStep("MCP.SETUP.GUIDE.CLAUDE_CODE_RUN", "claude mcp add --transport http {server} {url} --client-id {clientId} --callback-port {callbackPort}"),
+                ConnectStep("MCP.SETUP.GUIDE.CLAUDE_CODE_SIGN_IN"),
+            ],
+        });
+        serviceCollection.AddMcpAgentClientPreset(new McpAgentClientPreset
+        {
+            Id = "claude",
+            Title = "Claude Desktop and claude.ai",
+            RedirectUris = ["https://claude.ai/api/mcp/auth_callback"],
+            ConnectSteps =
+            [
+                ConnectStep("MCP.SETUP.GUIDE.CLAUDE_OPEN"),
+                ConnectStep("MCP.SETUP.GUIDE.CLAUDE_NAME_URL"),
+                ConnectStep("MCP.SETUP.GUIDE.CLAUDE_CLIENT_ID"),
+                ConnectStep("MCP.SETUP.GUIDE.CLAUDE_CONNECT"),
+            ],
+        });
+        serviceCollection.AddMcpAgentClientPreset(new McpAgentClientPreset
+        {
+            Id = "chatgpt",
+            Title = "ChatGPT",
+            RedirectUris = ["https://chatgpt.com/connector_platform_oauth_redirect"],
+            ConnectSteps =
+            [
+                ConnectStep("MCP.SETUP.GUIDE.CHATGPT_OPEN"),
+                ConnectStep("MCP.SETUP.GUIDE.CHATGPT_URL"),
+                ConnectStep("MCP.SETUP.GUIDE.CHATGPT_SIGN_IN"),
+            ],
+        });
+        serviceCollection.AddMcpAgentClientPreset(new McpAgentClientPreset
+        {
+            Id = "vscode",
+            Title = "VS Code",
+            RedirectUris = ["http://127.0.0.1:33418", "https://vscode.dev/redirect"],
+            ConnectSteps =
+            [
+                ConnectStep("MCP.SETUP.GUIDE.VSCODE_ADD", """
+                    {
+                      "servers": {
+                        "{server}": {
+                          "type": "http",
+                          "url": "{url}"
+                        }
+                      }
+                    }
+                    """),
+                ConnectStep("MCP.SETUP.GUIDE.VSCODE_START"),
+            ],
+        });
+    }
+
+    private static McpAgentConnectStep ConnectStep(string text, string code = null)
+    {
+        return new McpAgentConnectStep { Text = text, Code = code };
     }
 
     public void PostInitialize(IApplicationBuilder appBuilder)

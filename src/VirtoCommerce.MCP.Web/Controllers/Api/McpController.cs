@@ -11,7 +11,6 @@ using VirtoCommerce.MCP.Core;
 using VirtoCommerce.MCP.Core.Attributes;
 using VirtoCommerce.MCP.Core.Models;
 using VirtoCommerce.MCP.Core.Services;
-using VirtoCommerce.MCP.Web.Filters;
 using VirtoCommerce.MCP.Web.Models;
 using VirtoCommerce.MCP.Web.Services;
 using Permissions = VirtoCommerce.MCP.Core.ModuleConstants.Security.Permissions;
@@ -221,8 +220,7 @@ public class McpController(
             var disabledToolNames = await toolAvailabilityService.GetDisabledToolNamesAsync(new McpToolAvailabilityContext(scope.Name, user: User, httpContext: HttpContext));
             var scopeDisabled = disabledToolNames.Contains(McpToolAvailabilityService.AllTools);
 
-            result.AddRange(catalog.GetTools(scope)
-                .Where(tool => McpScopeSessionConfigurator.IsVisible(tool, scope))
+            result.AddRange(catalog.GetSessionTools(scope)
                 .OrderBy(tool => tool.ProtocolTool.Name)
                 .Select(tool =>
                 {

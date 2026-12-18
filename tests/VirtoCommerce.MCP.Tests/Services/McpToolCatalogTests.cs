@@ -58,6 +58,24 @@ public class McpToolCatalogTests
         Assert.Contains(regions, catalog.GetTools(Scope(OtherScope)));
     }
 
+    // As a session of the scope holds them: the served tools the scope shows, the first registration of a name.
+    [Fact]
+    public void GetSessionTools_Should_KeepTheToolsTheScopeShows_TheFirstOfEachName()
+    {
+        // Arrange
+        var original = Tool("search_products", "original", ShopScope);
+        var duplicate = Tool("search_products", "duplicate", ShopScope);
+        var otherScope = Tool("list_regions", "regions", OtherScope);
+        var approval = McpServerTool.Create(() => "approved",
+            new McpServerToolCreateOptions { Name = "approve_change", Metadata = [new McpScopeAttribute(ShopScope), new McpApprovalToolAttribute()] });
+
+        // Act: the scope takes no approvals, so it does not show the approval tool
+        var tools = Catalog([original, duplicate, otherScope, approval]).GetSessionTools(Scope(ShopScope));
+
+        // Assert
+        Assert.Equal([original], tools);
+    }
+
     [Fact]
     public void ScopeBuilder_Should_DeclareTheRemovalAndReplacement_For_AScopeOfAnotherModule()
     {

@@ -228,6 +228,9 @@ load();
   display: flex;
   flex-direction: column;
   gap: 16px;
+  // the text size of the shell's fields and tables; text left unsized would take the shell's larger root size
+  font-size: 0.875rem;
+  line-height: 1.125rem;
 
   &__card {
     display: flex;
@@ -247,9 +250,12 @@ load();
     gap: 4px;
   }
 
+  // as a setting's description in Settings
   &__muted {
     margin: 0;
     color: var(--neutrals-500);
+    font-size: 13px;
+    line-height: 1.45;
   }
 
   @media (max-width: 767px) {
