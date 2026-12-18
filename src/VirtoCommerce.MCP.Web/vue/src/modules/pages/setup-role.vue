@@ -12,7 +12,7 @@
           <div class="mcp-setup-role__card">
             <p
               v-if="role.description"
-              class="mcp-setup-role__text"
+              class="mcp-setup-role__description"
             >
               {{ role.description }}
             </p>
@@ -45,13 +45,13 @@
           <div class="mcp-setup-role__card">
             <p
               v-if="!role.state"
-              class="mcp-setup-role__muted"
+              class="mcp-setup-role__description"
             >
               {{ $t("MCP.SETUP.NOT_SHOWN") }}
             </p>
             <p
               v-else-if="role.state === 'missing'"
-              class="mcp-setup-role__muted"
+              class="mcp-setup-role__description"
             >
               {{ $t("MCP.SETUP.NO_PLATFORM_ROLE") }}
             </p>
@@ -61,7 +61,7 @@
               class="mcp-setup-role__platform-role"
             >
               <div class="mcp-setup-role__head">
-                <span class="mcp-setup-role__strong">{{ platformRole.name }}</span>
+                <span class="mcp-setup-role__title">{{ platformRole.name }}</span>
                 <VcStatus :variant="platformRole.covers ? 'success' : 'warning'">
                   {{ platformRole.covers ? $t("MCP.SETUP.COVERS_ALL") : $t("MCP.SETUP.LACKS_SOME") }}
                 </VcStatus>
@@ -85,11 +85,11 @@
                 class="mcp-setup-role__group"
               >
                 <VcLabel>{{ $t("MCP.SETUP.LIMITED") }}</VcLabel>
-                <div class="mcp-setup-role__chips">
+                <div class="mcp-setup-role__ids">
                   <code
                     v-for="name in platformRole.limitedPermissions"
                     :key="name"
-                    class="mcp-setup-role__chip"
+                    class="mcp-setup-role__id"
                     >{{ name }}</code
                   >
                 </div>
@@ -99,11 +99,11 @@
                 class="mcp-setup-role__group"
               >
                 <VcLabel>{{ $t("MCP.SETUP.MISSING_PERMISSIONS") }}</VcLabel>
-                <div class="mcp-setup-role__chips">
+                <div class="mcp-setup-role__ids">
                   <code
                     v-for="name in platformRole.missingPermissions"
                     :key="name"
-                    class="mcp-setup-role__chip"
+                    class="mcp-setup-role__id"
                     >{{ name }}</code
                   >
                 </div>
@@ -139,82 +139,81 @@
         </VcCard>
 
         <VcCard :header="$t('MCP.SETUP.PERMISSIONS')">
-          <div class="mcp-setup-role__card">
-            <!-- a table on desktop; on a phone each permission is a card -->
-            <div
-              class="mcp-setup-role__permissions"
-              role="table"
+          <!-- as a role's permissions in Security → Roles; a permission once per module that adds it, and one no
+               installed module registers is not saved -->
+          <VcDataTable
+            :items="permissionRows"
+            data-key="key"
+          >
+            <VcColumn
+              id="name"
+              :title="$t('MCP.SETUP.PERMISSION')"
+              :width="160"
+              mobile-role="title"
+              always-visible
             >
-              <div
-                class="mcp-setup-role__permission mcp-setup-role__permission--head"
-                role="row"
-              >
-                <span role="columnheader">{{ $t("MCP.SETUP.PERMISSION") }}</span>
-                <span role="columnheader">{{ $t("MCP.SETUP.MODULE") }}</span>
-                <span role="columnheader">{{ $t("MCP.SETUP.WHY") }}</span>
-              </div>
-              <!-- a permission once per module that adds it; one no installed module registers is not saved -->
-              <div
-                v-for="permission in role.permissions"
-                :key="`${permission.name}|${permission.moduleId ?? ''}`"
-                class="mcp-setup-role__permission"
-                :class="{ 'mcp-setup-role__permission--unknown': !permission.isKnown }"
-                role="row"
-              >
-                <div
-                  class="mcp-setup-role__permission-name"
-                  role="cell"
-                >
-                  <code
-                    ><template
-                      v-for="(part, index) in wrapParts(permission.name)"
-                      :key="index"
-                      ><wbr v-if="index > 0" />{{ part }}</template
-                    ></code
-                  >
-                  <span
-                    v-if="permission.canBeLimited"
-                    class="mcp-setup-role__tag"
-                    >{{ $t("MCP.SETUP.CAN_BE_LIMITED") }}</span
-                  >
-                  <span
-                    v-if="!permission.isKnown"
-                    class="mcp-setup-role__tag mcp-setup-role__tag--unknown"
-                    :title="$t('MCP.SETUP.UNKNOWN_HINT')"
-                    >{{ $t("MCP.SETUP.UNKNOWN") }}</span
-                  >
-                </div>
-                <span
-                  class="mcp-setup-role__module"
-                  role="cell"
+              <template #body="{ data }">
+                <span class="mcp-setup-role__wrap"
                   ><template
-                    v-for="(part, index) in wrapParts(permission.moduleId ?? $t('MCP.SETUP.PLATFORM'))"
+                    v-for="(part, index) in wrapParts(data.name)"
                     :key="index"
                     ><wbr v-if="index > 0" />{{ part }}</template
                   ></span
                 >
-                <span
-                  class="mcp-setup-role__reason"
-                  role="cell"
-                  >{{ permission.reason }}</span
+                <VcStatus
+                  v-if="data.canBeLimited"
+                  variant="info"
+                  >{{ $t("MCP.SETUP.CAN_BE_LIMITED") }}</VcStatus
                 >
-              </div>
-            </div>
-          </div>
+                <VcStatus
+                  v-if="!data.isKnown"
+                  variant="warning"
+                  :title="$t('MCP.SETUP.UNKNOWN_HINT')"
+                  >{{ $t("MCP.SETUP.UNKNOWN") }}</VcStatus
+                >
+              </template>
+            </VcColumn>
+            <VcColumn
+              id="moduleId"
+              :title="$t('MCP.SETUP.MODULE')"
+              :width="160"
+              mobile-role="field"
+            >
+              <template #body="{ data }">
+                <span class="mcp-setup-role__wrap"
+                  ><template
+                    v-for="(part, index) in wrapParts(data.moduleId ?? $t('MCP.SETUP.PLATFORM'))"
+                    :key="index"
+                    ><wbr v-if="index > 0" />{{ part }}</template
+                  ></span
+                >
+              </template>
+            </VcColumn>
+            <VcColumn
+              id="reason"
+              :title="$t('MCP.SETUP.WHY')"
+              mobile-role="field"
+              :line-clamp="0"
+            >
+              <template #body="{ data }">
+                <span class="mcp-setup-role__wrap">{{ data.reason }}</span>
+              </template>
+            </VcColumn>
+          </VcDataTable>
         </VcCard>
 
         <VcCard :header="$t('MCP.SETUP.TOOLS_OPEN')">
           <div class="mcp-setup-role__card">
-            <div class="mcp-setup-role__chips">
+            <div class="mcp-setup-role__ids">
               <code
                 v-for="tool in role.tools"
                 :key="tool"
-                class="mcp-setup-role__chip"
+                class="mcp-setup-role__id"
                 >{{ tool }}</code
               >
               <span
                 v-if="!role.tools.length"
-                class="mcp-setup-role__muted"
+                class="mcp-setup-role__description"
                 >{{ $t("MCP.SETUP.NONE") }}</span
               >
             </div>
@@ -223,11 +222,11 @@
               class="mcp-setup-role__group"
             >
               <VcLabel>{{ $t("MCP.SETUP.SWITCHED_OFF") }}</VcLabel>
-              <div class="mcp-setup-role__chips">
+              <div class="mcp-setup-role__ids">
                 <code
                   v-for="tool in role.switchedOffTools"
                   :key="tool"
-                  class="mcp-setup-role__chip mcp-setup-role__chip--off"
+                  class="mcp-setup-role__id mcp-setup-role__id--off"
                   >{{ tool }}</code
                 >
               </div>
@@ -251,7 +250,9 @@ import {
   VcButton,
   VcCard,
   VcCol,
+  VcColumn,
   VcContainer,
+  VcDataTable,
   VcField,
   VcHint,
   VcLabel,
@@ -276,6 +277,14 @@ const { param, callParent } = useBlade();
 const { showConfirmation } = usePopup();
 
 const role = computed(() => agentSetup.value?.roles.find((x) => x.id === param.value));
+
+// A permission is listed once per module that adds it, so its row is told apart by both
+const permissionRows = computed(() =>
+  (role.value?.permissions ?? []).map((permission) => ({
+    ...permission,
+    key: `${permission.name}|${permission.moduleId ?? ""}`,
+  })),
+);
 
 // A permission or a module's id may wrap only after a colon or a dot (catalog:products: | create, VirtoCommerce. | Catalog),
 // so a narrow column does not cut a word
@@ -330,6 +339,9 @@ async function deleteRole(platformRole: McpSetupPlatformRole) {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  // the text size of the shell's fields and tables; text left unsized would take the shell's larger root size
+  font-size: 0.875rem;
+  line-height: 1.125rem;
 
   &__card {
     display: flex;
@@ -342,17 +354,16 @@ async function deleteRole(platformRole: McpSetupPlatformRole) {
     gap: 16px;
   }
 
-  &__text,
-  &__muted {
+  // as a setting's description in Settings
+  &__description {
     margin: 0;
-  }
-
-  &__muted {
     color: var(--neutrals-500);
     font-size: 13px;
+    line-height: 1.45;
   }
 
-  &__strong {
+  // as a setting's title in Settings
+  &__title {
     font-weight: 600;
   }
 
@@ -387,90 +398,28 @@ async function deleteRole(platformRole: McpSetupPlatformRole) {
     margin-top: 4px;
   }
 
-  &__chips {
+  &__ids {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 4px 16px;
   }
 
-  &__chip {
-    padding: 2px 8px;
-    border-radius: 10px;
-    background: var(--neutrals-100);
-    font-size: 12px;
+  // as a setting's key in Settings, in the shell's code font
+  &__id {
+    color: var(--neutrals-400);
+    font-size: 11px;
+    word-break: break-all;
 
     &--off {
-      color: var(--neutrals-500);
       text-decoration: line-through;
     }
   }
 
-  &__permissions {
-    display: flex;
-    flex-direction: column;
-    border: 1px solid var(--neutrals-200);
-    border-radius: 6px;
-    overflow: hidden;
-  }
-
-  &__permission {
-    display: grid;
-    grid-template-columns: minmax(160px, 1.3fr) minmax(min-content, 1fr) minmax(0, 2fr);
-    gap: 12px;
-    padding: 10px 12px;
-    border-top: 1px solid var(--neutrals-200);
-    font-size: 13px;
-    word-break: break-word;
-
-    &:first-child {
-      border-top: none;
-    }
-
-    &--head {
-      background: var(--neutrals-50);
-      color: var(--neutrals-500);
-      font-size: 12px;
-      font-weight: 600;
-      text-transform: uppercase;
-    }
-
-    &--unknown {
-      opacity: 0.55;
-    }
-  }
-
-  // an id wraps where wrapParts lets it, and inside a word only when one part is wider than its column
-  &__module,
-  &__permission-name code {
+  // an id wraps after a colon or a dot, as a permission in Security → Roles
+  &__wrap {
+    white-space: normal;
+    overflow-wrap: anywhere;
     word-break: normal;
-    overflow-wrap: break-word;
-  }
-
-  &__permission-name {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 6px;
-    min-width: 0;
-  }
-
-  &__tag {
-    padding: 1px 8px;
-    border-radius: 10px;
-    border: 1px solid currentColor;
-    color: var(--info-500, var(--neutrals-500));
-    font-size: 11px;
-    font-weight: 600;
-    line-height: 16px;
-    white-space: nowrap;
-
-    &--unknown {
-      color: var(--neutrals-500);
-    }
-  }
-
-  &__reason {
-    color: var(--neutrals-600);
   }
 
   @media (max-width: 767px) {
@@ -478,15 +427,6 @@ async function deleteRole(platformRole: McpSetupPlatformRole) {
 
     &__row {
       flex-direction: column;
-    }
-
-    &__permission {
-      grid-template-columns: 1fr;
-      gap: 4px;
-
-      &--head {
-        display: none;
-      }
     }
   }
 }

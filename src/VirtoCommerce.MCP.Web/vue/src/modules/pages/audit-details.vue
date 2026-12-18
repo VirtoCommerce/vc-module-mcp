@@ -122,6 +122,9 @@ const bladeToolbar = ref<IBladeToolbar[]>([
   display: flex;
   flex-direction: column;
   gap: 16px;
+  // the text size of the shell's fields and tables; text left unsized would take the shell's larger root size
+  font-size: 0.875rem;
+  line-height: 1.125rem;
 
   &__card {
     display: flex;
@@ -142,8 +145,10 @@ const bladeToolbar = ref<IBladeToolbar[]>([
     gap: 4px;
   }
 
+  // as a setting's key in Settings, in the shell's code font
   &__trace code {
-    font-size: 13px;
+    color: var(--neutrals-400);
+    font-size: 11px;
     word-break: break-all;
   }
 

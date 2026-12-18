@@ -15,8 +15,8 @@
         >
           <div class="mcp-tools__scope-text">
             <span class="mcp-tools__scope-title">{{ scope.title ?? scope.name }}</span>
-            <code class="mcp-tools__muted">{{ scope.path }}</code>
-            <span class="mcp-tools__muted">
+            <code class="mcp-tools__id">{{ scope.path }}</code>
+            <span class="mcp-tools__note">
               {{ scope.isDisabled ? $t("MCP.TOOLS.SCOPE_OFF_HINT") : $t("MCP.TOOLS.SCOPE_ON") }}
             </span>
           </div>
@@ -49,7 +49,7 @@
           <template #body="{ data }">
             <div class="mcp-tools__tool">
               <span class="mcp-tools__tool-title">{{ data.title || humanize(data.name) }}</span>
-              <code class="mcp-tools__muted">{{ data.name }}</code>
+              <code class="mcp-tools__id">{{ data.name }}</code>
             </div>
           </template>
         </VcColumn>
@@ -65,15 +65,15 @@
         >
           <template #body="{ data }">
             <div class="mcp-tools__kinds">
-              <span :class="['mcp-tools__chip', data.readOnly ? 'mcp-tools__chip--read' : 'mcp-tools__chip--write']">
+              <VcStatus :variant="data.readOnly ? 'info' : 'warning'">
                 {{ data.readOnly ? $t("MCP.TOOLS.KIND_READ") : $t("MCP.TOOLS.KIND_WRITE") }}
-              </span>
-              <span
+              </VcStatus>
+              <VcStatus
                 v-if="data.requiresApproval"
-                class="mcp-tools__chip mcp-tools__chip--approval"
+                variant="primary"
               >
                 {{ $t("MCP.TOOLS.KIND_APPROVAL") }}
-              </span>
+              </VcStatus>
             </div>
           </template>
         </VcColumn>
@@ -115,7 +115,7 @@
 // Tool switches: what agents can use, per scope and per tool. A switch applies to the next agent request, with no
 // restart (the MCP.Tools.Disabled setting).
 import { notification, useAsync, usePopup, useTableSearch, type IBladeToolbar } from "@vc-shell/framework";
-import { VcBlade, VcColumn, VcDataTable, VcSwitch } from "@vc-shell/framework/ui";
+import { VcBlade, VcColumn, VcDataTable, VcStatus, VcSwitch } from "@vc-shell/framework/ui";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { mcpApi, type McpScopeInfo, type McpToolInfo } from "../api";
@@ -219,12 +219,15 @@ const bladeToolbar = ref<IBladeToolbar[]>([
   height: 100%;
   min-height: 0;
 
+  // the text size of the shell's table below; text left unsized would take the shell's larger root size
   &__scopes {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
     gap: 12px;
     padding: 16px;
     border-bottom: 1px solid var(--neutrals-200);
+    font-size: 0.875rem;
+    line-height: 1.125rem;
   }
 
   &__scope {
@@ -255,9 +258,18 @@ const bladeToolbar = ref<IBladeToolbar[]>([
     font-weight: 600;
   }
 
-  &__muted {
+  // as a setting's key in Settings, in the shell's code font
+  &__id {
+    color: var(--neutrals-400);
+    font-size: 11px;
+    word-break: break-all;
+  }
+
+  // as a setting's description in Settings
+  &__note {
     color: var(--neutrals-500);
-    font-size: 12px;
+    font-size: 13px;
+    line-height: 1.45;
   }
 
   &__kinds {
@@ -266,35 +278,11 @@ const bladeToolbar = ref<IBladeToolbar[]>([
     gap: 4px;
   }
 
-  &__chip {
-    padding: 1px 8px;
-    border-radius: 10px;
-    border: 1px solid currentColor;
-    font-size: 11px;
-    font-weight: 600;
-    line-height: 16px;
-    white-space: nowrap;
-
-    &--read {
-      color: var(--info-500, var(--neutrals-500));
-    }
-
-    &--write {
-      color: var(--warning-500, var(--neutrals-600));
-    }
-
-    &--approval {
-      color: var(--primary-500);
-    }
-  }
-
   &__description {
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    color: var(--neutrals-600);
-    font-size: 13px;
   }
 
   &__switch {

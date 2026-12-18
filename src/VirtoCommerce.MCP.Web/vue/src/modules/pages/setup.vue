@@ -524,11 +524,11 @@
               class="mcp-setup__scope"
             >
               <span class="mcp-setup__strong">{{ scope.scopeName }}</span>
-              <div class="mcp-setup__chips">
+              <div class="mcp-setup__ids">
                 <code
                   v-for="tool in scope.tools"
                   :key="tool"
-                  class="mcp-setup__chip"
+                  class="mcp-setup__id"
                   >{{ tool }}</code
                 >
               </div>
@@ -846,6 +846,9 @@ exposeToChildren({ reload: () => reload() });
   display: flex;
   flex-direction: column;
   gap: 16px;
+  // the text size of the shell's fields and tables; text left unsized would take the shell's larger root size
+  font-size: 0.875rem;
+  line-height: 1.125rem;
   // the tables answer to the page's own width, which a blade opened beside it takes half of
   container: mcp-setup / inline-size;
 
@@ -874,19 +877,16 @@ exposeToChildren({ reload: () => reload() });
     gap: 12px;
     padding: 10px 12px;
     border-top: 1px solid var(--neutrals-200);
-    font-size: 13px;
     word-break: break-word;
 
     &:first-child {
       border-top: none;
     }
 
+    // as the shell's table headers
     &--head {
       background: var(--neutrals-50);
-      color: var(--neutrals-500);
-      font-size: 12px;
       font-weight: 600;
-      text-transform: uppercase;
     }
   }
 
@@ -960,18 +960,21 @@ exposeToChildren({ reload: () => reload() });
 
   &__created {
     color: var(--success-600, var(--success-500));
-    font-size: 12px;
+    font-size: 13px;
   }
 
+  // as a setting's description in Settings
   &__muted {
     margin: 0;
     color: var(--neutrals-500);
     font-size: 13px;
+    line-height: 1.45;
   }
 
+  // as a setting's description in Settings
   &__serves {
     color: var(--neutrals-500);
-    font-size: 12px;
+    font-size: 13px;
   }
 
   &__action {
@@ -985,17 +988,17 @@ exposeToChildren({ reload: () => reload() });
     gap: 6px;
   }
 
-  &__chips {
+  &__ids {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 4px 16px;
   }
 
-  &__chip {
-    padding: 2px 8px;
-    border-radius: 10px;
-    background: var(--neutrals-100);
-    font-size: 12px;
+  // as a setting's key in Settings, in the shell's code font
+  &__id {
+    color: var(--neutrals-400);
+    font-size: 11px;
+    word-break: break-all;
   }
 
   // Readiness: the verdict and what is left to look at, each as wide as its content
@@ -1020,7 +1023,6 @@ exposeToChildren({ reload: () => reload() });
   &__finding {
     padding: 10px 12px;
     border-top: 1px solid var(--neutrals-200);
-    font-size: 13px;
     word-break: break-word;
 
     &:first-child {
@@ -1070,16 +1072,16 @@ exposeToChildren({ reload: () => reload() });
     list-style: disc;
     color: var(--neutrals-500);
     font-size: 13px;
+    line-height: 1.45;
 
     li + li {
       margin-top: 4px;
     }
 
+    // as a setting's key in Settings, in the shell's code font
     code {
-      padding: 1px 4px;
-      border-radius: 4px;
-      background: var(--neutrals-100);
-      font-size: 12px;
+      color: var(--neutrals-400);
+      font-size: 11px;
       word-break: break-all;
     }
   }
@@ -1090,14 +1092,15 @@ exposeToChildren({ reload: () => reload() });
     flex-direction: column;
     gap: 12px;
     padding: 12px 16px 16px;
-    font-size: 13px;
+    font-size: 0.875rem;
     line-height: 20px;
 
+    // what the user copies into a config keeps the monospace font
     code {
       padding: 1px 4px;
       border-radius: 4px;
       background: var(--neutrals-100);
-      font-size: 12px;
+      font-size: var(--hint-font-size);
       word-break: break-all;
     }
   }
@@ -1129,7 +1132,7 @@ exposeToChildren({ reload: () => reload() });
       padding: 8px 10px;
       border-radius: 6px;
       background: var(--neutrals-100);
-      font-size: 12px;
+      font-size: var(--hint-font-size);
       line-height: 18px;
       white-space: pre-wrap;
       word-break: break-all;
