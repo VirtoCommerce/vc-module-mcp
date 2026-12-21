@@ -64,7 +64,7 @@ public class UserTools(
 
         if (!dryRun)
         {
-            await ThrowIfFailed(userLockoutService.LockAsync(user));
+            ThrowIfFailed(await userLockoutService.LockAsync(user));
         }
 
         return new { user_name = user.UserName, was_locked = IsLocked(user), action = dryRun ? "will be locked" : "locked" };
@@ -82,7 +82,7 @@ public class UserTools(
 
         if (!dryRun)
         {
-            await ThrowIfFailed(userLockoutService.UnlockAsync(user));
+            ThrowIfFailed(await userLockoutService.UnlockAsync(user));
         }
 
         return new { user_name = user.UserName, was_locked = IsLocked(user), action = dryRun ? "will be unlocked" : "unlocked" };
@@ -96,12 +96,8 @@ public class UserTools(
         [Description("New email.")][McpSensitive] string email)
     {
         var user = await GetDemoUserAsync(user_name);
-        var result = await userManager.SetEmailAsync(user, email);
 
-        if (!result.Succeeded)
-        {
-            throw new McpException(string.Join(" ", result.Errors.Select(x => x.Description)));
-        }
+        ThrowIfFailed(await userManager.SetEmailAsync(user, email));
 
         return new { user_name = user.UserName, email_changed = true };
     }
@@ -116,10 +112,8 @@ public class UserTools(
         return await userManager.FindByNameAsync(userName) ?? throw new McpException($"User '{userName}' was not found.");
     }
 
-    private static async Task ThrowIfFailed(Task<IdentityResult> operation)
+    private static void ThrowIfFailed(IdentityResult result)
     {
-        var result = await operation;
-
         if (!result.Succeeded)
         {
             throw new McpException(string.Join(" ", result.Errors.Select(x => x.Description)));
