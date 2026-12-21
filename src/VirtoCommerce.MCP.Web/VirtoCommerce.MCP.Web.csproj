@@ -29,7 +29,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.3.0" />
-    <PackageReference Include="VirtoCommerce.Platform.Security" Version="3.1107.0" />
+    <PackageReference Include="VirtoCommerce.Platform.Security" Version="3.1117.0-alpha.13510-vcst-7374-explicit-session-revoke" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\VirtoCommerce.MCP.Core\VirtoCommerce.MCP.Core.csproj" />

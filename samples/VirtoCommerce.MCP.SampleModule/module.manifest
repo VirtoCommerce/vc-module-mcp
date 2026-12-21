@@ -4,7 +4,7 @@
   <version>3.1000.0</version>
   <version-tag></version-tag>
 
-  <platformVersion>3.1096.0</platformVersion>
+  <platformVersion>3.1117.0-alpha.13510-vcst-7374-explicit-session-revoke</platformVersion>
   <dependencies>
     <dependency id="VirtoCommerce.MCP" version="3.1000.0" />
   </dependencies>

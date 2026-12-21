@@ -20,7 +20,8 @@ namespace VirtoCommerce.MCP.SampleModule.Tools;
 [McpScope(McpScopes.Admin)]
 public class UserTools(
     UserManager<ApplicationUser> userManager,
-    IUserSearchService userSearchService)
+    IUserSearchService userSearchService,
+    IUserLockoutService userLockoutService)
 {
     private const string DemoUserPrefix = "demo-";
 
@@ -63,7 +64,7 @@ public class UserTools(
 
         if (!dryRun)
         {
-            await userManager.SetLockoutEndDateAsync(user, DateTimeOffset.MaxValue);
+            await ThrowIfFailed(userLockoutService.LockAsync(user));
         }
 
         return new { user_name = user.UserName, was_locked = IsLocked(user), action = dryRun ? "will be locked" : "locked" };
@@ -81,7 +82,7 @@ public class UserTools(
 
         if (!dryRun)
         {
-            await userManager.SetLockoutEndDateAsync(user, null);
+            await ThrowIfFailed(userLockoutService.UnlockAsync(user));
         }
 
         return new { user_name = user.UserName, was_locked = IsLocked(user), action = dryRun ? "will be unlocked" : "unlocked" };
@@ -113,6 +114,16 @@ public class UserTools(
         }
 
         return await userManager.FindByNameAsync(userName) ?? throw new McpException($"User '{userName}' was not found.");
+    }
+
+    private static async Task ThrowIfFailed(Task<IdentityResult> operation)
+    {
+        var result = await operation;
+
+        if (!result.Succeeded)
+        {
+            throw new McpException(string.Join(" ", result.Errors.Select(x => x.Description)));
+        }
     }
 
     private static bool IsLocked(ApplicationUser user)
