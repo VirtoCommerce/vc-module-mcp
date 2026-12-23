@@ -6,7 +6,7 @@
     <NoWarn>1591;NU1608</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="VirtoCommerce.Platform.Core" Version="3.1119.0-alpha.13516-vcst-7374-explicit-session-revoke" />
+    <PackageReference Include="VirtoCommerce.Platform.Core" Version="3.1120.0" />
     <ProjectReference Include="..\..\src\VirtoCommerce.MCP.Core\VirtoCommerce.MCP.Core.csproj" />
   </ItemGroup>
 </Project>
