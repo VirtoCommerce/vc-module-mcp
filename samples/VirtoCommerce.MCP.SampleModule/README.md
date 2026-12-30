@@ -1,6 +1,6 @@
 # MCP Sample Module
 
-A minimal module that adds back-office tools through `VirtoCommerce.MCP`, and a ten-minute demo of what the MCP module guarantees to every tool. It references only `VirtoCommerce.MCP.Core` and declares the runtime dependency on `VirtoCommerce.MCP` in `module.manifest`.
+A minimal module that adds back-office tools through `VirtoCommerce.MCP`, and a ten-minute demo of what the MCP module guarantees to every tool. It references `VirtoCommerce.MCP.Core` and `VirtoCommerce.Platform.Core` (for `IUserLockoutService`), declares the runtime dependency on `VirtoCommerce.MCP` in `module.manifest`, and needs platform 3.1120.0 or later.
 
 The tools change only platform users whose name starts with `demo-`, so the demo cannot lock a real account.
 
